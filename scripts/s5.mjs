@@ -1,0 +1,11 @@
+import { open } from './harness.mjs';
+const g = await open(); const { go, place, shot } = g; const L = (n, r) => console.log(n, JSON.stringify(r));
+console.log('load', g.loadMs);
+await g.page.addStyleTag({ content: '.hud,.touch{display:none!important}' });
+await place([0, 40, 0], [0, -30, 0]); L('into eye', await go(0.95)); await shot('s5-0'); L('enter', await go(1.4)); await shot('s5-1');
+await place([0, -30, 40], [0, 0, 0], 3.14); L('chamber', await go(1.5, { y: 1 })); await shot('s5-2');
+await place([10, -60, -30], [0, 0, 0], 0.4); L('chamber2', await go(1.2, { y: 0.6 })); await shot('s5-3');
+await place([0, -70, 4], [0, -12, 0], 0); L('lens', await go(1.0, { dive: true })); await shot('s5-4'); L('in lens', await go(1.4, { dive: true })); await shot('s5-5');
+L('deep', await go(2.0, { dive: true })); await shot('s5-6'); L('out', await go(1.3, { })); await shot('s5-7');
+console.log(await g.page.evaluate(() => { const i = window.tavi.renderer.info; return [i.render.calls, i.render.triangles]; }));
+console.log(g.errors); await g.browser.close();

@@ -443,7 +443,7 @@ export class Player {
       const stroke = 1 + 0.14 * Math.sin(this.modeTime * 7.5);
       s = s < top * want * stroke ? s + 22 * dt : damp(s, top * want * stroke, 0.9, dt);
       v.setLength(s);
-    } else if (s > 0.01) v.setLength(damp(s, this.inSolid && !auto ? 6 : 2.2, 1.1, dt));
+    } else if (s > 0.01) v.setLength(damp(s, this.inSolid ? 6 : 2.2, 1.1, dt));
 
   }
 

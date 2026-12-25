@@ -41,7 +41,6 @@ export const emberfall: DreamRecipe = {
     { kind: 'terrain', mat: 'rock', shape: { form: 'crater', rim: 130, rimHeight: 70, outer: 330, floor: -72, carve: { p: EYEBALL.p, r: EYEBALL.r } } },
     { kind: 'tube', mat: 'scales', R: 152, r: 12, y: 72, wave: 6, waves: 3, spines: 54 },
     { kind: 'blob', mat: 'lids', blend: 4, res: 1.5, parts: [{ t: 'ring', p: [0, 1.5, 0], axis: [0, 1, 0], R: 31.5, r: 4.2 }, { t: 'ball', p: [37, 1, 0], r: [9, 4, 6] }, { t: 'ball', p: [-37, 1, 0], r: [9, 4, 6] }] },
-    { kind: 'liquid', p: EYEBALL.p, r: EYEBALL.r },
     { kind: 'eye', p: EYEBALL.p, r: EYEBALL.r, cap: 27.6 },
     ...islets, ...HORNS.map((h) => horn(...h)),
     ...HORNS.map((h): Feature => ({ kind: 'swing', p: hornTip(...h) })),

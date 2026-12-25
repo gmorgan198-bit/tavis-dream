@@ -39,3 +39,14 @@ describe('emberfall', () => {
   });
 });
 void Vector3;
+
+describe('the dragon\'s eye', () => {
+  it('diving carries Tavi through liquid, into crystal and out below', () => {
+    const r = new Rig(dreamLoop, [0, 30, 0]); const seen: string[] = [];
+    r.go(30, { dive: true }, (q) => { const s = q.p.inSolid ? 'crystal' : q.p.inLiquid ? 'liquid' : 'air'; if (seen[seen.length - 1] !== s) seen.push(s); return q.p.pos.y < -200; });
+    expect(seen.join(' ')).toMatch(/^air liquid crystal.*air$/); expect(r.p.pos.y).toBeLessThan(-199);
+  });
+  it('bubbles bounce, and Tavi can swim back up and out of the eye', () => {
+    const r = new Rig(dreamLoop, [0, -40, 0]); expect(r.go(14, { jump: true }, (q) => q.saw('breach'))).toBe(true); expect(r.p.pos.y).toBeGreaterThan(3);
+  });
+});

@@ -53,7 +53,12 @@ export function turnTowards(v: Vector3, to: Vector3, maxAngle: number, fallbackA
   const ang = Math.acos(c);
   if (ang < 1e-4) return v;
   _axis.crossVectors(v, to);
-  if (_axis.lengthSq() < 1e-8 * lv * lt) _axis.copy(fallbackAxis ?? UP);
+  if (_axis.lengthSq() < 1e-8 * lv * lt) {
+    // Exactly opposite: any axis works as long as it is not along v itself.
+    _axis.copy(fallbackAxis ?? UP);
+    if (Math.abs(_axis.dot(v)) > 0.9 * lv) _axis.set(v.y, v.z, v.x).cross(v);
+    if (_axis.lengthSq() < 1e-8) _axis.set(1, 0, 0);
+  }
   return v.applyAxisAngle(_axis.normalize(), Math.min(ang, maxAngle));
 }
 export const UP = new Vector3(0, 1, 0);

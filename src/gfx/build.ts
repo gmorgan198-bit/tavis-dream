@@ -1,11 +1,11 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, ConeGeometry, Group, IcosahedronGeometry, NormalBlending, SphereGeometry, TorusGeometry, Vector2, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, ConeGeometry, Group, IcosahedronGeometry, NormalBlending, SphereGeometry, TorusGeometry, Vector2, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Feature, SurfaceMaterial, V3 } from '../dreams/recipe';
-import { clamp } from '../core/math';
+import { clamp, rng } from '../core/math';
 import type { Collider, World } from '../sim/world';
 import { basis } from '../sim/sdf';
 import { meshSdf } from './mesher';
 import { U } from './env';
-import { EYE_FRAG, EYE_VERT, HOOK_FRAG, HOOK_VERT, WIND_FRAG, WIND_VERT, SKY_FRAG, SKY_VERT, WORLD_FRAG, WORLD_VERT } from './shaders';
+import { BUBBLE_FRAG, FROND_FRAG, FROND_VERT, RAY_FRAG, RAY_VERT, EYE_FRAG, EYE_VERT, HOOK_FRAG, HOOK_VERT, WIND_FRAG, WIND_VERT, SKY_FRAG, SKY_VERT, WORLD_FRAG, WORLD_VERT } from './shaders';
 
 export function surfaceMaterial(m: SurfaceMaterial): ShaderMaterial {
   return new ShaderMaterial({
@@ -34,6 +34,7 @@ export function geometryFor(c: Collider): BufferGeometry | null {
   if (f.kind === 'blob') return meshSdf(c.sdf, c.min, c.max, f.res);
   if (f.kind === 'box') { const g = new BoxGeometry(...f.size); g.rotateX(0); return orient(g, f.p, f.rot); }
   if (f.kind === 'tube') return tube(f);
+  if (f.kind === 'bubble') { const g = new SphereGeometry(f.r, 28, 18); g.translate(...f.p); return g; }
   if (f.kind === 'crystal') return crystal(f.p, f.axis, f.r, f.len);
   return null;
 }
@@ -176,7 +177,9 @@ export function* buildWorld(world: World): Generator<number, Group[]> {
     yield ++done / world.colliders.length;
   }
   for (const [m, b] of batches) {
-    const mesh = new Mesh(merge(b.gs), surfaceMaterial(m));
+    const soap = m === world.loop.recipes[b.dream].materials.bubble;
+    const mesh = new Mesh(merge(b.gs), soap ? new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: BUBBLE_FRAG, uniforms: U, transparent: true, depthWrite: false }) : surfaceMaterial(m));
+    if (soap) mesh.renderOrder = 18;
     groups[b.dream].add(mesh);
   }
   world.loop.recipes.forEach((r, i) => decorate(world, i, groups[i]));
@@ -196,6 +199,17 @@ function decorate(world: World, dream: number, group: Group) {
       const m = new Mesh(g, new ShaderMaterial({ vertexShader: EYE_VERT, fragmentShader: EYE_FRAG, side: DoubleSide, uniforms: { ...U, ...eyeU } }));
       m.position.set(...f.p); group.add(m);
     }
+    if (f.kind === 'liquid' && world.loop.recipes[dream].style === 'liquid') {
+      // The inner wall of the eye, open at the top where the iris sits.
+      const g = new SphereGeometry(f.r + 0.4, 96, 64, 0, Math.PI * 2, 0.36, Math.PI - 0.36 - 0.36); g.translate(...f.p); setTint(g);
+      const sh = new Float32Array(g.attributes.position.count * 2).fill(1); g.setAttribute('shade', new BufferAttribute(sh, 2));
+      const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));
+      const ix = g.index!.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
+      group.add(new Mesh(g, surfaceMaterial({ look: 'retina', color: '#3b2478', color2: '#157f92', slick: 0, bounce: 0, swim: 'dive', glow: 0.8 })));
+      const rays = new Mesh(strips(9, 12), new ShaderMaterial({ vertexShader: RAY_VERT, fragmentShader: RAY_FRAG, uniforms: U, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+      rays.frustumCulled = false; rays.renderOrder = 19; group.add(rays);
+    }
+    if (f.kind === 'fronds') group.add(fronds(f, world));
     if (f.kind === 'tube') {
       const gs = spines(f).map((g) => { setTint(g, '#ffd9a0'); g.setAttribute('shade', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2)); return g; });
       group.add(new Mesh(merge(gs), surfaceMaterial({ look: 'plain', color: '#ffb277', color2: '#c94f78', slick: 0, bounce: 0, swim: 'dive' })));
@@ -218,8 +232,25 @@ function decorate(world: World, dream: number, group: Group) {
     group.add(m);
   }
 }
-function windRibbons() {
-  const n = 9, seg = 40, S: number[] = [], idx: number[] = [];
+/** Ribbons planted wherever a downward ray meets the chamber wall. */
+function fronds(f: Extract<Feature, { kind: 'fronds' }>, world: World) {
+  const rnd = rng(77), P: number[] = [], R: number[] = [], G: number[] = [], idx: number[] = [], seg = 10, v = new Vector3(), n = new Vector3(), l = world.liquids[0];
+  for (let i = 0; i < f.count; i++) {
+    const a = i * 2.39996, el = -0.15 - rnd() * 0.75, c = Math.cos(el);
+    v.set(l.p[0] + Math.cos(a) * c * l.r, l.p[1] + Math.sin(el) * l.r, l.p[2] + Math.sin(a) * c * l.r);
+    n.set(l.p[0], l.p[1] + 25, l.p[2]).sub(v).normalize().multiplyScalar(0.55); n.y += 0.75; n.normalize().multiplyScalar(f.h * (0.5 + rnd() * 0.7));
+    const base = P.length / 3, s = rnd();
+    for (let k = 0; k <= seg; k++) for (const x of [-1, 1]) { P.push(x, k / seg, 0); R.push(v.x, v.y, v.z, s); G.push(n.x, n.y, n.z); }
+    for (let k = 0; k < seg; k++) { const q = base + k * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('root', new BufferAttribute(new Float32Array(R), 4)); g.setAttribute('grow', new BufferAttribute(new Float32Array(G), 3)); g.setIndex(idx);
+  const m = new Mesh(g, new ShaderMaterial({ vertexShader: FROND_VERT, fragmentShader: FROND_FRAG, uniforms: U, side: DoubleSide })); m.frustumCulled = false;
+  return m;
+}
+const windRibbons = () => strips(9, 40);
+function strips(n: number, seg: number) {
+  const S: number[] = [], idx: number[] = [];
   for (let i = 0; i < n; i++) for (let k = 0; k <= seg; k++) for (const side of [-1, 1]) S.push((i / n) * Math.PI * 2 * 1.618, k / seg, side, (i * 0.618) % 1);
   for (let i = 0; i < n; i++) for (let k = 0; k < seg; k++) { const a = (i * (seg + 1) + k) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const g = new BufferGeometry();

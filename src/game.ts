@@ -71,7 +71,7 @@ export class Game {
     if (di !== this.recipeIndex) { this.tavi.setColours(recipe.tavi, this.recipeIndex < 0); this.recipeIndex = di; }
     this.tavi.update(dt, p, this.at, this.camera.position);
     U.uTime.value = this.time; U.uTavi.value.copy(this.at);
-    const seen = p.inSolid || p.sinceSolid < 1;
+    const seen = p.inSolid || p.sinceSolid < 1 || p.inLiquid !== w.inLiquid(this.follow.pos);
     easeU('uXray', seen ? 1 : 0, 6, dt); easeU('uInside', this.follow.inside ? 1 : 0, 7, dt); easeU('uCloud', w.cloudAt(this.follow.pos.y), 9, dt);
     setInner(recipe.palette.inner, dt);
     for (let i = 0; i < 4; i++) {
@@ -95,6 +95,8 @@ export class Game {
   draw() {
     const c = this.camera, f = this.follow;
     c.position.copy(f.pos); c.lookAt(f.look); c.fov = f.fov; c.updateProjectionMatrix();
+    // Only the dreams that could be seen from here are drawn. Cloud and rock hide the change.
+    this.groups.forEach((g, i) => { const b = this.world.loop.recipes[i].band, y = c.position.y; g.visible = this.groups.length === 1 || (y > b[0] - 60 && y < b[1] + (i === 1 ? 190 : 60)); });
     this.renderer.render(this.scene, c);
   }
 }

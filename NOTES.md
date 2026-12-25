@@ -37,3 +37,9 @@ Choices made without asking, newest stage last.
 - The eye tracks Tavi, widens when close, and only blinks when Tavi is far away.
 - Falling off any landscape edge meets a soft wind that lifts Tavi home. No resets.
 - When the camera is cramped it rises instead of crowding in on Tavi.
+
+## Stage 5: the dragon's eye
+- **The dream is inside the eyeball**, so the cornea is both the volcano's floor and this dream's skylight.
+- **Crystal is `swim: 'auto'`**: Tavi slips in without a button. Rock needs Dive held.
+- Seen from inside, crystal becomes stained glass panes: a surface to look at beats plain fog.
+- Bug found by test: reversing exactly straight up could not turn Tavi. Fixed in `turnTowards`.

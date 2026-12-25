@@ -127,6 +127,22 @@ void main(){
     alb+=.18*vec3(.4,1.,.9)*pow(1.-abs(dot(n,V)),2.);
     glow+=uAccent*smoothstep(.485,.5,d)*.4*uGlow*(.6+.4*sin(uTime*1.3+ang*6.));
   #endif
+  #ifdef LOOK_crystal
+    // Solid but not opaque: thin-film colour on the skin, and planes glinting deeper in.
+    float nv0=max(dot(n,V),0.);
+    vec3 film=.5+.5*cos(6.283*(nv0*1.15+dot(vP,vec3(.021,.034,.017))+vec3(0.,.33,.62)));
+    alb=mix(mix(uColor,uColor2,.5+.5*sin(vP.y*.09+vP.x*.05)),film,.5);
+    vec3 q=vP-V*(1.6+1.4*nv0); vec3 cell=floor(q*.42+.35*sin(q.yzx*.31)); float fc=hash3(cell);
+    alb=mix(alb,.5+.5*cos(6.283*(fc+nv0*.6+vec3(0.,.33,.67))),.32);
+    glow+=(film*.5+vec3(.2,.5,.45))*pow(1.-nv0,2.5)*.75+uAccent*step(.86,fc)*pow(max(sin(nv0*14.+fc*40.+uTime*.6),0.),6.)*.55;
+    glow+=alb*.38; spec=1.2;
+  #endif
+  #ifdef LOOK_retina
+    float vn=vnoise(vP*.09); float ve=abs(vnoise(vP*.055+vn*1.7)-.5)+.45*abs(vnoise(vP*.17+5.)-.5);
+    float vein=smoothstep(.075,.0,ve); alb=mix(uColor,uColor2,smoothstep(.3,.75,vn))*(.8+.4*threads(vn*16.,.2));
+    float pulse=.5+.5*sin(uTime*1.4-length(vP-vec3(0.,-70.,0.))*.12+vP.y*.11);
+    glow+=mix(uAccent,vec3(1.,.45,.75),smoothstep(.35,.65,vnoise(vP*.03)))*vein*uGlow*(.35+.55*pulse);
+  #endif
   alb*=vTint;
   #ifndef LOOK_quilt
   if(vPuff>.01){ vec3 b; vec3 q=quilt(vP,n,b); alb=mix(alb,q,vPuff*.85); n=normalize(n+b*.7*vPuff); spec+=.3*vPuff; }
@@ -141,8 +157,19 @@ void main(){
   float sd=length(vP.xz-uTavi.xz); float up=uTavi.y-vP.y;
   float sh=(1.-smoothstep(.15,.62+up*.03,sd))*step(-.2,up)*(1.-smoothstep(4.,40.,up)*.75)*step(.3,n.y);
   c=mix(c,c*uShadow*.75,sh*.75);
+  // Light nets drifting over everything under the surface.
+  if(uStyle.y>.01){ vec2 cq=vP.xz*.16+vP.y*.05; float ca=abs(sin(cq.x+uTime*.5+sin(cq.y*1.7+uTime*.35)*1.2)*sin(cq.y*1.2-uTime*.4+sin(cq.x*1.4)*1.3));
+    c+=uSun*pow(1.-ca,9.)*.4*uStyle.y*smoothstep(-.3,.8,n.y)*vShade.y; }
   c+=glow;
-  c=mix(c,uInner*(1.25+.3*vnoise(vP*.7+uTime*.3)),back*.8);
+  #ifdef LOOK_crystal
+    // From within: pastel film broken into panes, with bright joins between them.
+    vec3 w0=vP*.13; w0+=.5*sin(w0.yzx*1.7); vec3 pc=floor(w0), pf=abs(fract(w0)-.5); float pane=hash3(pc+3.);
+    vec3 pastel=.68+.32*cos(6.283*(dot(V,vN)*.9+pane*.55+vP.y*.012+uTime*.02+vec3(0.,.33,.67)));
+    float join=smoothstep(.485,.5,max(pf.x,max(pf.y,pf.z)));
+    c=mix(c,pastel*(.86+.28*pane)+join*.22,back*.9);
+  #else
+    c=mix(c,uInner*(1.25+.3*vnoise(vP*.7+uTime*.3)),back*.8);
+  #endif
   gl_FragColor=vec4(fogged(c,vP),1.);
 }`;
 
@@ -163,8 +190,18 @@ void main(){
     c=mix(c,cc,cl*.62*uStyle.x);
     c+=uSkyLow*uStyle.x*.35*threads0(f*9.)*cl;
   }
+  // Liquid: slow bands of light, and a bright ceiling.
+  if(uStyle.y>.01){ float f=fbm(d*3.+vec3(0.,-uTime*.05,cameraPosition.y*.01)); c+=uStyle.y*(uAccent*.16*threads0(f*7.)*smoothstep(-.4,.6,d.y)+uSun*.35*pow(max(d.y,0.),5.)); }
   c=mix(c,uCloudCol+.05*d.y,uCloud);
-  c=mix(c,uInner*(1.+.35*d.y),uInside);
+  // Inside crystal, a slow kaleidoscope that slides as Tavi moves.
+  vec3 inn=uInner*(1.+.35*d.y);
+  if(uInside*uStyle.y>.01){
+    vec3 k=d; for(int i=0;i<3;i++){ k=abs(k)-vec3(.34,.21,.46); k.xy=mat2(.8,-.6,.6,.8)*k.xy; k.yz=mat2(.6,-.8,.8,.6)*k.yz; }
+    float m=max(k.x,max(k.y,k.z)); vec3 film=.5+.5*cos(6.283*(m*1.7+dot(cameraPosition,vec3(.013,.02,.011))+vec3(0.,.33,.67)));
+    float ed=smoothstep(.05,.0,abs(k.x-k.y))+smoothstep(.04,.0,abs(k.y-k.z));
+    inn=mix(inn,film*vec3(.95,.9,1.05)+ed*.3,.62*uStyle.y);
+  }
+  c=mix(c,inn,uInside);
   gl_FragColor=vec4(c,1.);
 }`;
 
@@ -175,8 +212,9 @@ void main(){ vec4 wp=modelMatrix*vec4(position,1.); vP=wp.xyz; vN=normal; vE=pos
 export const EYE_FRAG = /* glsl */ `
 uniform float uCap, uLid; uniform vec2 uGaze; uniform float uWide;
 varying vec3 vP, vN; varying vec2 vE;
-${COMMON}
+${COMMON}${WINDOW}
 void main(){
+  window(vP);
   vec3 V=normalize(cameraPosition-vP); vec3 n=normalize(vN);
   vec2 e=vE/uCap; vec2 g=e-uGaze*(1.-dot(e,e)); float r=length(g), a=atan(g.y,g.x);
   float slit=mix(.13,.42,uWide); float pup=abs(g.x)/max(slit*sqrt(max(1.-g.y*g.y/.62,0.0001)),.001);
@@ -235,3 +273,42 @@ varying vec3 vN, vP; varying float vNear;
 ${COMMON}
 void main(){ vec3 V=normalize(cameraPosition-vP); float f=1.-abs(dot(normalize(vN),V));
   vec3 c=mix(vec3(1.,.86,.5),uAccent,.25)*(.75+.5*f)+vNear*vec3(.5,.45,.3); gl_FragColor=vec4(mix(fogged(c,vP),c,.55*(1.-uCloud)),1.); }`;
+
+/** Soap-film spheres that bounce Tavi. */
+export const BUBBLE_FRAG = /* glsl */ `
+varying vec3 vP, vN, vTint; varying vec2 vShade; varying float vPuff;
+${COMMON}
+void main(){ vec3 V=normalize(cameraPosition-vP), n=normalize(vN); float nv=abs(dot(n,V)); float f=pow(1.-nv,2.2);
+  vec3 film=.5+.5*cos(6.283*(nv*1.6+n.y*.5+uTime*.08+vec3(0.,.33,.67)));
+  float hl=smoothstep(.955,.975,dot(n,normalize(V+vec3(.3,.7,.2))));
+  gl_FragColor=vec4(fogged(film*1.1+hl,vP),clamp(.12+f*.85+hl,0.,1.)*(1.-.7*uCloud)); }`;
+
+/** Swaying ribbons rooted in the eye wall. They lean away from Tavi. */
+export const FROND_VERT = /* glsl */ `
+attribute vec4 root; attribute vec3 grow; varying vec3 vP; varying vec2 vU; varying float vSeed;
+${COMMON}
+void main(){ float t=position.y, s=root.w; vU=vec2(position.x,t); vSeed=s;
+  vec3 up=normalize(grow); vec3 sd=normalize(cross(up,vec3(sin(s*40.),.3,cos(s*40.))));
+  vec3 p=root.xyz+up*t*length(grow);
+  vec3 sway=vec3(sin(uTime*.7+s*20.+t*3.),0.,cos(uTime*.6+s*31.+t*2.6)); p+=sway*t*t*3.2;
+  vec3 a=p-uTavi; float d=length(a); p+=a/max(d,.5)*3.*exp(-d*.35)*t;
+  p+=sd*position.x*(1.-t*t)*(1.05+.6*sin(t*9.+s*9.));
+  vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
+export const FROND_FRAG = /* glsl */ `
+varying vec3 vP; varying vec2 vU; varying float vSeed;
+${COMMON}
+void main(){ vec3 a=mix(uSkyLow*1.6,uAccent,vU.y); vec3 c=mix(a,vec3(1.,.5,.8),step(.6,vSeed)*vU.y);
+  c*=.6+.5*(1.-abs(vU.x)); c+=vec3(1.,.95,.8)*smoothstep(.93,1.,vU.y)*.8+uAccent*.5*smoothstep(.2,.0,abs(fract(vU.y*2.-uTime*.3+vSeed*5.)-.5))*(1.-abs(vU.x));
+  gl_FragColor=vec4(fogged(c,vP),1.); }`;
+
+/** Shafts of daylight falling through the pupil. */
+export const RAY_FRAG = /* glsl */ `
+varying vec2 vU; varying vec3 vP; varying float vS;
+${COMMON}
+void main(){ float al=(1.-vU.x*vU.x)*smoothstep(0.,.35,vU.y)*smoothstep(1.,.9,vU.y)*(.5+.5*sin(uTime*.5+vS*30.))*.2*uStyle.y*(1.-uInside);
+  al*=smoothstep(2.,14.,distance(vP,cameraPosition)); gl_FragColor=vec4(uSun,al); }`;
+export const RAY_VERT = /* glsl */ `
+attribute vec4 strip; varying vec2 vU; varying vec3 vP; varying float vS;
+void main(){ float a=strip.x; float y=strip.y; vec3 top=vec3(cos(a)*7.,3.,sin(a)*14.), bot=vec3(cos(a)*34.,-96.,sin(a)*40.);
+  vec3 p=mix(bot,top,y); vec3 v=normalize(cross(top-bot,cameraPosition-p)); p+=v*strip.z*mix(7.,2.2,y);
+  vP=p; vU=vec2(strip.z,y); vS=strip.w; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
