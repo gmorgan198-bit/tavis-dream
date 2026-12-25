@@ -181,7 +181,9 @@ void main(){
   // Rings spread from wherever Tavi lands, dives in or bursts out.
   for(int i=0;i<4;i++){ vec4 q=uRipple[i]; if(q.w<0.) continue; float rr=distance(vP,q.xyz); float R=q.w*11.;
     float ring=exp(-pow((rr-R)*1.1,2.))+.5*exp(-pow((rr-R*.6)*1.5,2.)); float fade=max(0.,1.-q.w/1.5);
-    c+=(uAccent*.55+alb*.45)*ring*fade*fade*uRippleAmp; }
+    float k=ring*fade*fade*uRippleAmp;
+    // Light on dark ground, a wash of colour on pale paper.
+    c=mix(c+(uAccent*.55+alb*.45)*k,mix(c,uAccent*.95,min(k*.6,.6)),uStyle.z); }
   // Light nets drifting over everything under the surface.
   if(uStyle.y>.01){ vec2 cq=vP.xz*.16+vP.y*.05; float ca=abs(sin(cq.x+uTime*.5+sin(cq.y*1.7+uTime*.35)*1.2)*sin(cq.y*1.2-uTime*.4+sin(cq.x*1.4)*1.3));
     c+=uSun*pow(1.-ca,9.)*.4*uStyle.y*smoothstep(-.3,.8,n.y)*vShade.y; }

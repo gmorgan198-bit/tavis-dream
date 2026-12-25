@@ -2,6 +2,7 @@ import { Game } from './game';
 import { nursery, nurseryLoop } from './dreams/nursery';
 import { dreamLoop } from './dreams/index';
 import { loadSettings, Menu, titleScreen } from './ui/menu';
+import { Sound } from './audio/sound';
 import { Room } from './ui/room';
 import { CSS, CSS_MENU } from './ui/style.css';
 
@@ -23,10 +24,18 @@ const switching = async (into: 'dream' | 'room') => {
 const room = new Room(game, [nursery, ...dreamLoop.recipes.filter((r) => r !== nursery)].map((r) => r.tavi), () => void switching('dream'));
 const menu = new Menu(game, settings, {
   room: () => void switching('room'), restart: () => void game.restart(),
-  quality: (q) => game.setQuality(q), sound: () => {}, calm: (c) => { game.setCalm(c); },
+  quality: (q) => game.setQuality(q), sound: (on) => sound?.setOn(on), calm: (c) => { game.setCalm(c); },
 });
 let busy = false;
+let sound: Sound | null = null, audio: AudioContext | null = null;
+/** Browsers only allow sound after a tap, so this runs from one. */
+const wakeSound = () => {
+  try { audio ??= new AudioContext({ latencyHint: 'interactive' }); void audio.resume(); sound ??= new Sound(audio); sound.setOn(settings.sound); } catch { /* the dream works in silence too */ }
+};
+game.onEvent = (e, r) => sound?.event(e.type, e.power, r);
+document.addEventListener('visibilitychange', () => { if (document.hidden) void audio?.suspend(); else void audio?.resume(); });
 (window as never as Record<string, unknown>).taviRoom = room;
+(window as never as Record<string, unknown>).TaviSound = Sound;
 game.onMenu = () => menu.toggle();
 game.tick = (dt) => room.update(dt);
 game.setCalm(settings.calm); game.setQuality(settings.quality);
@@ -38,7 +47,7 @@ document.body.dataset.ready = '1';
 
 if (!testing) {
   game.draw();
-  await title!.ready();
+  await title!.ready(); wakeSound();
   // Fullscreen and landscape, where the phone allows it.
   if (document.body.classList.contains('is-touch')) {
     try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape'); } catch { /* fine without */ }
@@ -49,6 +58,11 @@ if (!testing) {
     const dt = (now - last) / 1000; last = now;
     if (busy) return;
     if (!menu.open) { game.pace(dt); game.update(dt); } else game.input.read(0);
+    if (sound) {
+      const p = game.player, w = game.world, r = w.loop.recipes[Math.max(0, game.recipeIndex)];
+      sound.setDuck(menu.open ? 0.35 : 1);
+      sound.update(dt, r, { speed: p.speed, mode: p.mode, grounded: p.grounded, turn: p.turnRate, under: p.inLiquid, solid: p.inSolid, cloud: w.cloudAt(p.pos.y) });
+    }
     game.draw();
   };
   requestAnimationFrame(loop);

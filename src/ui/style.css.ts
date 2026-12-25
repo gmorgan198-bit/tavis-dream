@@ -35,12 +35,12 @@ export const CSS_MENU = `
 @media (prefers-reduced-motion:reduce){.title h1 span{animation:none}}
 .panel{position:fixed;z-index:4;background:#2a1540e6;border-radius:20px;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;max-height:calc(100% - 24px);overflow:auto;touch-action:pan-y}
 .panel[hidden]{display:none}
-.menu{right:calc(12px + env(safe-area-inset-right));top:12px;width:min(400px,calc(100% - 24px))}
-.menu h2{font-size:18px;width:100%}.menu .row{display:flex;gap:8px;align-items:center;width:100%;flex-wrap:wrap}.menu .row b{font-weight:600;min-width:86px;font-size:14px}
+.menu{right:calc(12px + env(safe-area-inset-right));top:12px;width:min(476px,calc(100% - 24px))}
+.menu h2{font-size:18px;width:100%}.menu .row{display:flex;gap:8px;align-items:center;width:100%;flex-wrap:wrap}.menu .row b{font-weight:600;min-width:70px;font-size:14px}
 .menu p{font-size:13px;line-height:1.5;width:100%;color:#f3dff0}
 .room{left:calc(10px + env(safe-area-inset-left));top:10px;bottom:10px;width:196px;padding:10px;background:#2a1540b8;gap:6px}
 .room button{width:100%;font-size:14px;text-align:left;border-radius:14px}
 .in-room .touch .stick{margin-left:0}
 .turn{display:none}
-@media (orientation:portrait) and (pointer:coarse){.turn{display:block;position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#2a1540cc;padding:8px 16px;border-radius:20px;font-size:14px;z-index:3;white-space:nowrap}}
+@media (orientation:portrait) and (pointer:coarse){body:not(.in-room) .turn{display:block;position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#2a1540cc;padding:8px 16px;border-radius:20px;font-size:14px;z-index:3;white-space:nowrap}}
 `;

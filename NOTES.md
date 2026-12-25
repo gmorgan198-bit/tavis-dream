@@ -61,3 +61,13 @@ Choices made without asking, newest stage last.
 - Trails were bold at first and looked like strings. Thinner and fading sooner reads as speed.
 - **Auto quality starts at medium and adapts** (`src/core/quality.ts`): down fast, up slowly, and it never retries a
   level that proved too heavy, so the picture does not flicker between two.
+
+## Stage 8: sound, polish, performance
+- **Music never loops.** Chords drift through the recipe's scale, and Tavi's speed decides how busy and bright it is.
+  Move sounds use the same chord, so playing well sounds like joining in.
+- Liquid and solid ground muffle everything. Wind, water and snow follow speed.
+- **Sound was measured, not heard**: rendered offline and checked for clipping, silence and staying in key.
+- The camera moved about 15% closer, because Tavi was too small on a phone.
+- Landing rings tint pale ground instead of lighting it, which had burnt white patches into the cubist slope.
+- Tavi's colour wave blends to its glow colour instead of adding light, for the same reason.
+- Low quality draws straight to the screen with no glow pass. Its colours are slightly brighter as a result.

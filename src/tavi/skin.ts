@@ -59,7 +59,7 @@ void main(){
   c+=mix(uSkyMid,vec3(1.),.35)*pow(1.-nv,2.6)*.5;                     // rim, keeps the shape readable anywhere
   vec3 H=normalize(V+uSunDir); c+=vec3(1.)*pow(max(dot(n,H),0.),26.)*.1;
   c+=G*line*.1;
-  c+=G*front*1.1;
+  c=mix(c,G*1.05,front*.7);
 
   // Eyes.
   vec3 ev=vec3(ax,vB.y,vB.z)-uEye; float side=sign(vB.x);

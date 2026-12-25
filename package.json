@@ -9,7 +9,10 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "play": "node scripts/play.mjs",
-    "check": "npm run build && npm test && npm run play"
+    "inputs": "node scripts/real.mjs && node scripts/keys.mjs",
+    "listen": "node scripts/listen.mjs",
+    "cost": "node scripts/cost.mjs",
+    "check": "npm run build && npm test && npm run play && npm run inputs && npm run listen"
   },
   "dependencies": {
     "three": "^0.188.0"
