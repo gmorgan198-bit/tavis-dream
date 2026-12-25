@@ -1,0 +1,10 @@
+import { open } from './harness.mjs';
+const g = await open(); const { go, place, shot } = g;
+console.log('load', g.loadMs);
+await g.page.evaluate(() => document.body.classList.add('is-touch'));
+await go(1); await shot('s2-1');
+console.log(await go(1.5, { y: 1 })); await shot('s2-2');
+await place([24, 8, -18]); console.log(await go(1.3)); await shot('s2-3');
+await place([-24, 16, 42], [0, 0, 0], Math.PI); console.log(await go(1.6, { y: 1 })); await shot('s2-4');
+await place([0, 3, -20], [0, 0, 0], 0); console.log(await go(0.9, { y: 1, dive: true })); await shot('s2-5');
+console.log(g.errors); await g.browser.close();

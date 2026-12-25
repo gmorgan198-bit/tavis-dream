@@ -10,3 +10,14 @@ Choices made without asking, newest stage last.
 - **The loop wrap is hidden in cloud.** Position shifts, while velocity, camera and particles carry on.
 - **No true ray tracing**, as asked. Reflections are analytic sky plus an optional small cube map.
 - **Single-file build uses a 20-line Vite plugin** instead of another dependency.
+- **Pushes were refused** (HTTP 403: the Claude GitHub App is not installed on this repository). Every stage is
+  still committed locally and the push is retried each time. See MORNING.md for the fix.
+
+## Stage 2: movement
+- **Dive is the "go through things" verb.** Hold it into any surface to swim inside; release and Tavi is steered
+  out with a leap. Too deep also steers out, so there is no way to be trapped.
+- **Curling onto the ground is what makes it bouncy** (a patch lasting 14 s). No extra button needed.
+- **Overspeed fades slowly instead of being clamped**, so speed won from a dive or slope is kept.
+- **Camera never rolls**, turns at a limited rate, and leaves the view alone if you run towards it.
+- The camera may enter solids only while Tavi swims in one; a soft window keeps Tavi visible.
+- All feel numbers sit in one `FEEL` table in `src/sim/player.ts`.
