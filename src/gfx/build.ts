@@ -1,11 +1,11 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, IcosahedronGeometry, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, ConeGeometry, Group, IcosahedronGeometry, NormalBlending, SphereGeometry, TorusGeometry, Vector2, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Feature, SurfaceMaterial, V3 } from '../dreams/recipe';
 import { clamp } from '../core/math';
 import type { Collider, World } from '../sim/world';
 import { basis } from '../sim/sdf';
 import { meshSdf } from './mesher';
 import { U } from './env';
-import { SKY_FRAG, SKY_VERT, WORLD_FRAG, WORLD_VERT } from './shaders';
+import { EYE_FRAG, EYE_VERT, HOOK_FRAG, HOOK_VERT, WIND_FRAG, WIND_VERT, SKY_FRAG, SKY_VERT, WORLD_FRAG, WORLD_VERT } from './shaders';
 
 export function surfaceMaterial(m: SurfaceMaterial): ShaderMaterial {
   return new ShaderMaterial({
@@ -33,6 +33,7 @@ export function geometryFor(c: Collider): BufferGeometry | null {
   }
   if (f.kind === 'blob') return meshSdf(c.sdf, c.min, c.max, f.res);
   if (f.kind === 'box') { const g = new BoxGeometry(...f.size); g.rotateX(0); return orient(g, f.p, f.rot); }
+  if (f.kind === 'tube') return tube(f);
   if (f.kind === 'crystal') return crystal(f.p, f.axis, f.r, f.len);
   return null;
 }
@@ -69,6 +70,30 @@ function polar(r0: number, r1: number, h: (x: number, z: number) => number) {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+
+function tube(f: Extract<Feature, { kind: 'tube' }>) {
+  const seg = 220, side = 14, P: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= seg; i++) for (let j = 0; j <= side; j++) {
+    const a = (i / seg) * Math.PI * 2, b = (j / side) * Math.PI * 2, r = f.R + Math.cos(b) * f.r, y = f.y + Math.sin(a * f.waves) * f.wave + Math.sin(b) * f.r;
+    P.push(Math.cos(a) * r, y, Math.sin(a) * r);
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < side; j++) { const a = i * (side + 1) + j, b = a + side + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+/** Decorative ridge along a dragon coil. Not solid, so it never trips Tavi. */
+function spines(f: Extract<Feature, { kind: 'tube' }>) {
+  const out: BufferGeometry[] = [];
+  for (let i = 0; i < f.spines; i++) {
+    const a = (i / f.spines) * Math.PI * 2, h = 5.5 + 2.5 * Math.sin(i * 1.7), g = new ConeGeometry(1.7, h, 5, 2);
+    g.scale(0.45, 1, 1.5); g.translate(0, h * 0.4, 0); g.rotateX(-0.5); g.rotateY(-a);
+    const lift = f.y + Math.sin(a * f.waves) * f.wave;
+    g.translate(Math.cos(a) * (f.R + 7.5), lift + 9.5, Math.sin(a) * (f.R + 7.5));
+    out.push(g);
+  }
+  return out;
 }
 
 function crystal(p: V3, axis: V3, r: number, len: number) {
@@ -154,6 +179,51 @@ export function* buildWorld(world: World): Generator<number, Group[]> {
     const mesh = new Mesh(merge(b.gs), surfaceMaterial(m));
     groups[b.dream].add(mesh);
   }
+  world.loop.recipes.forEach((r, i) => decorate(world, i, groups[i]));
   return groups;
+}
+
+export const hookU = { uHook: { value: new Vector3(0, -9999, 0) } };
+export const eyeU = { uGaze: { value: new Vector2() }, uWide: { value: 0 }, uLid: { value: 2 }, uCap: { value: 27 } };
+
+/** Things that are seen but not touched: the eye, wind, swing hooks. */
+function decorate(world: World, dream: number, group: Group) {
+  const fs = world.loop.recipes[dream].features;
+  for (const f of fs) {
+    if (f.kind === 'eye') {
+      eyeU.uCap.value = f.cap;
+      const g = new SphereGeometry(f.r, 72, 20, 0, Math.PI * 2, 0, Math.asin(f.cap / f.r));
+      const m = new Mesh(g, new ShaderMaterial({ vertexShader: EYE_VERT, fragmentShader: EYE_FRAG, side: DoubleSide, uniforms: { ...U, ...eyeU } }));
+      m.position.set(...f.p); group.add(m);
+    }
+    if (f.kind === 'tube') {
+      const gs = spines(f).map((g) => { setTint(g, '#ffd9a0'); g.setAttribute('shade', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2)); return g; });
+      group.add(new Mesh(merge(gs), surfaceMaterial({ look: 'plain', color: '#ffb277', color2: '#c94f78', slick: 0, bounce: 0, swim: 'dive' })));
+    }
+  }
+  const ups = world.updraughts.filter((u) => u.dream === dream);
+  if (ups.length) {
+    const g = windRibbons(), mat = new ShaderMaterial({ vertexShader: WIND_VERT, fragmentShader: WIND_FRAG, uniforms: U, transparent: true, depthWrite: false, side: DoubleSide, blending: NormalBlending });
+    for (const u of ups) { const m = new Mesh(g, mat); m.position.set(...u.p); m.scale.set(u.r, u.h, u.r); m.renderOrder = 20; m.frustumCulled = false; group.add(m); }
+  }
+  const hooks = world.swings.filter((s) => s.dream === dream);
+  if (hooks.length) {
+    const gs = hooks.map((s) => {
+      const g = new TorusGeometry(0.62, 0.13, 8, 26, Math.PI * 1.6); g.rotateZ(Math.PI * 0.7); g.translate(s.p.x, s.p.y, s.p.z);
+      const c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) { c[i] = s.p.x; c[i + 1] = s.p.y; c[i + 2] = s.p.z; }
+      g.setAttribute('tint', new BufferAttribute(c, 3)); g.setAttribute('shade', new BufferAttribute(new Float32Array(c.length / 3 * 2), 2)); return g;
+    });
+    const g = merge(gs); g.setAttribute('centre', g.attributes.tint);
+    const m = new Mesh(g, new ShaderMaterial({ vertexShader: HOOK_VERT, fragmentShader: HOOK_FRAG, uniforms: { ...U, ...hookU }, side: DoubleSide })); m.frustumCulled = false;
+    group.add(m);
+  }
+}
+function windRibbons() {
+  const n = 9, seg = 40, S: number[] = [], idx: number[] = [];
+  for (let i = 0; i < n; i++) for (let k = 0; k <= seg; k++) for (const side of [-1, 1]) S.push((i / n) * Math.PI * 2 * 1.618, k / seg, side, (i * 0.618) % 1);
+  for (let i = 0; i < n; i++) for (let k = 0; k < seg; k++) { const a = (i * (seg + 1) + k) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array((S.length / 4) * 3), 3)); g.setAttribute('strip', new BufferAttribute(new Float32Array(S), 4)); g.setIndex(idx);
+  return g;
 }
 export type { Feature };

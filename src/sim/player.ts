@@ -133,7 +133,7 @@ export class Player {
 
     if (wind.lift > 0 && this.mode !== 'swim' && this.mode !== 'swing') {
       const m = this.mode;
-      if (wind.always) v.y = damp(v.y, wind.lift, 1.6, dt);
+      if (wind.always) { v.y = damp(v.y, wind.lift, 1.6, dt); v.x += wind.pullX * dt; v.z += wind.pullZ * dt; }
       else if (m === 'glide') { v.x += wind.pullX * wind.lift * dt * 0.5; v.z += wind.pullZ * wind.lift * dt * 0.5; }
       else if (m === 'air') v.y += clamp((wind.lift * 0.35 - v.y) * 1.2, 0, g * 0.85) * dt;
     }
@@ -143,13 +143,18 @@ export class Player {
     if (this.spin > 0) this.spin = Math.max(0, this.spin - this.spinRate * dt);
 
     const wr = w.loop.wrap;
-    if (wr && p.y > wr.above && w.dreamAt(p) === wr.region) {
+    if (wr && p.y > wr.above && p.z > wr.minZ && w.dreamAt(p) === wr.region) {
       const d = new Vector3(...wr.delta);
       // Land back on the volcano's axis whatever sideways drift there was.
       d.x -= p.x; d.z -= p.z;
       const slip = Math.hypot(v.x, v.z);
       if (slip > 8) { v.x *= 8 / slip; v.z *= 8 / slip; }
       p.add(d); this.prev.add(d);
+      this.events.push({ type: 'wrap', pos: p.clone(), power: 1, delta: d });
+    }
+    if (w.loop.floor !== undefined && p.y < w.loop.floor) {
+      const d = new Vector3(...w.loop.start).sub(p);
+      p.add(d); this.prev.add(d); this.set('air'); this.inSolid = false;
       this.events.push({ type: 'wrap', pos: p.clone(), power: 1, delta: d });
     }
     Object.assign(this.was, c);
@@ -267,7 +272,7 @@ export class Player {
     else if (v.y < 0) k = FEEL.fallBoost;
     if (v.y <= 0) this.jumping = false;
     v.y -= g * k * dt;
-    if (v.y < -FEEL.terminal) v.y = damp(v.y, -FEEL.terminal, 1.5, dt);
+    if (v.y < -FEEL.terminal) v.y = damp(v.y, -FEEL.terminal, 5, dt);
     this.airSteer(dt, FEEL.airAccel, FEEL.runSpeed, FEEL.airTurn);
   }
 
@@ -315,7 +320,7 @@ export class Player {
     const v = this.vel;
     if (pressJump) { this.jumpHeld = FEEL.glideDelay; this.startGlide(); return; }
     v.y -= g * 1.45 * dt;
-    if (v.y < -FEEL.diveTerminal) v.y = damp(v.y, -FEEL.diveTerminal, 2, dt);
+    if (v.y < -FEEL.diveTerminal) v.y = damp(v.y, -FEEL.diveTerminal, 5, dt);
     this.airSteer(dt, 16, 13, 2.2);
   }
 

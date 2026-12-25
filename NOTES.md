@@ -30,3 +30,10 @@ Choices made without asking, newest stage last.
 - **Ears grow while gliding.** Dream logic beats anatomy.
 - **The test room plays real physics.** Each button runs scripted input through the actual game, not canned clips.
 - No mouth: feeling is carried by eyes, ears, trunk and tail.
+
+## Stage 4: volcano
+- **Tavi's colours contrast with each dream** as well as match it: gold on coral rock. Red on red vanished.
+- Occlusion and sun shadow are baked per vertex from the distance field at load. No realtime shadow maps.
+- The eye tracks Tavi, widens when close, and only blinks when Tavi is far away.
+- Falling off any landscape edge meets a soft wind that lifts Tavi home. No resets.
+- When the camera is cramped it rises instead of crowding in on Tavi.

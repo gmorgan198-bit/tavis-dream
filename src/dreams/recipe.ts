@@ -15,6 +15,8 @@ export interface SurfaceMaterial {
   bounce: number;
   /** 'dive' = hold Dive to swim in. 'auto' = Tavi slips straight in. */
   swim: 'dive' | 'auto';
+  /** Tints for shard ground. */
+  palette?: string[];
   /** Strength of glowing seams. */
   glow?: number;
 }
@@ -74,6 +76,8 @@ export interface Loop {
   recipes: DreamRecipe[];
   start: V3;
   clouds: CloudBand[];
+  /** Falling below this height drifts back to the start, whatever went wrong. */
+  floor?: number;
   /** When Tavi passes this height while in the skylift, shift by `delta`. */
-  wrap?: { above: number; region: number; delta: V3 };
+  wrap?: { above: number; minZ: number; region: number; delta: V3 };
 }

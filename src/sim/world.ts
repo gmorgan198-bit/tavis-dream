@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { DreamRecipe, Feature, Loop, SurfaceMaterial, V3 } from '../dreams/recipe';
 import { clamp, smooth } from '../core/math';
+import { ROCK_BOTTOM } from '../dreams/places';
 import { blobSdf, crystalSdf, partBounds, terrainHeight, type HeightFn, type Sdf } from './sdf';
 import { Euler, Matrix4 } from 'three';
 
@@ -23,6 +24,7 @@ export class World {
   swings: Swing[] = [];
   liquids: Liquid[] = [];
   patches: Patch[] = [];
+  edges: { outside(x: number, z: number): number; top(x: number, z: number): number; floor: number; cx(x: number): number; cz(z: number): number }[] = [];
   /** Material of the surface found by the last `sample`. */
   hitMat!: SurfaceMaterial;
   hit: Collider | null = null;
@@ -39,6 +41,13 @@ export class World {
     switch (f.kind) {
       case 'terrain': {
         const h = terrainHeight(f.shape), s = f.shape;
+        const zero = () => 0;
+        if (s.form === 'crater') this.edges.push({ outside: (x, z) => Math.hypot(x, z) - s.outer, top: () => s.floor, floor: ROCK_BOTTOM, cx: zero, cz: zero });
+        else if (s.form === 'slope') this.edges.push({
+          outside: (x, z) => Math.max(Math.abs(x) - s.width, -70 - z, z - s.length), floor: -1e6,
+          top: (x, z) => h(clamp(x, -s.width, s.width), clamp(z, -70, s.length)), cx: zero, cz: (z) => clamp(z, 0, s.length - 60),
+        });
+        else this.edges.push({ outside: (x, z) => Math.max(Math.abs(x), Math.abs(z)) - s.size, top: zero, floor: -1e6, cx: zero, cz: zero });
         const surf: Sdf = (x, y, z) => {
           const h0 = h(x, z), e = 0.3;
           const gx = (h(x + e, z) - h0) / e, gz = (h(x, z + e) - h0) / e;
@@ -47,8 +56,8 @@ export class World {
         if (s.form === 'plain') push(surf, [-s.size, -80, -s.size], [s.size, 6, s.size], h);
         else if (s.form === 'crater') {
           const [cx, cy, cz] = s.carve.p, cr = s.carve.r;
-          push((x, y, z) => Math.max(surf(x, y, z), cr - Math.hypot(x - cx, y - cy, z - cz), -152 - y),
-            [-s.outer, -152, -s.outer], [s.outer, s.rimHeight + 10, s.outer], h);
+          push((x, y, z) => Math.max(surf(x, y, z), cr - Math.hypot(x - cx, y - cy, z - cz), ROCK_BOTTOM - y, Math.hypot(x, z) - s.outer),
+            [-s.outer, ROCK_BOTTOM, -s.outer], [s.outer, s.rimHeight + 10, s.outer], h);
         } else {
           push(surf, [-s.width, s.y - s.drop - 90, -70], [s.width, s.y + 110, s.length], h);
         }
@@ -147,6 +156,14 @@ export class World {
         const w = u.always ? 0 : 1.2 / Math.max(u.r, 1);
         o.pullX = -dx * w; o.pullZ = -dz * w;
       }
+    }
+    // Falling off the edge of a landscape: a soft wind lifts Tavi and carries them home.
+    for (const e of this.edges) {
+      const out = e.outside(p.x, p.z);
+      if (out < 0 || p.y < e.floor || p.y > e.top(p.x, p.z) + 18) continue;
+      if (o.lift < 26) { o.lift = 26; o.always = true; }
+      const l = Math.hypot(p.x - e.cx(p.x), p.z - e.cz(p.z)) || 1, k = 16 / l;
+      o.pullX = -(p.x - e.cx(p.x)) * k; o.pullZ = -(p.z - e.cz(p.z)) * k;
     }
     return o;
   }

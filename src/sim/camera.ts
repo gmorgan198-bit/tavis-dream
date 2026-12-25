@@ -19,7 +19,7 @@ export class FollowCamera {
   /** Multiplies follow distance. The test room uses it for close-ups. */
   zoom = 1;
   private focus = new Vector3();
-  private clear = 7;
+  private clear = 7; private cramp = 0;
   private autoRate = 0;
 
   constructor(readonly world: World) {}
@@ -75,8 +75,9 @@ export class FollowCamera {
     const lag = this.focus.y - lead.y;
     this.focus.y = lead.y + clamp(lag, -1.3, 1.3);
 
-    const cp = Math.cos(this.pitch);
-    dir.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    // Short of room behind, look from higher up instead of crowding in.
+    const tilt = Math.min(this.pitch + this.cramp * 0.95, 1.35), cp = Math.cos(tilt);
+    dir.set(-Math.sin(this.yaw) * cp, Math.sin(tilt), -Math.cos(this.yaw) * cp);
 
     // Swimming through solids: the camera follows through too, and the renderer opens a window.
     const ghost = p.inSolid || p.sinceSolid < 0.9;
@@ -91,6 +92,7 @@ export class FollowCamera {
       }
       room = Math.min(this.dist, s);
     }
+    this.cramp = damp(this.cramp, ghost ? 0 : clamp(1.1 - room / this.dist, 0, 1), room < this.dist * 0.9 ? 4 : 1.1, dt);
     this.clear = room < this.clear ? damp(this.clear, room, ghost ? 3 : 24, dt) : damp(this.clear, room, 2.2, dt);
     if (!ghost) this.clear = Math.min(this.clear, room + 0.15);
     this.pos.copy(this.focus).addScaledVector(dir, this.clear);

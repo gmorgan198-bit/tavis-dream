@@ -1,0 +1,14 @@
+import { open } from './harness.mjs';
+const g = await open(); const { go, place, shot } = g; const L = (n, r) => console.log(n, JSON.stringify(r));
+console.log('load', g.loadMs);
+await g.page.evaluate(() => { document.body.classList.add('is-touch'); });
+L('start', await go(1)); await shot('s4-0start');
+L('fall', await go(4)); await shot('s4-1fall');
+L('fall2', await go(5, { y: 0.3 })); await shot('s4-2fall');
+await place([20, 130, -40], [0, 0, 8]); L('glide', await go(1.5, { y: 1, jump: true })); await shot('s4-3glide');
+await place([75, 40, 0], [0, 0, 0], -1.57); L('terrace', await go(1.2, {})); await shot('s4-4terrace');
+await place([152, 90, 0], [0, 0, 0], 0); L('dragonback', await go(2.6, { y: 1 })); await shot('s4-5back');
+await place([44, 6, 0], [0, 0, 0], -1.57); L('eye', await go(0.6, {})); await shot('s4-6eye');
+await place([-46, 368, -40], [0, 0, 10], 0); L('islet', await go(1.4, { y: 1 })); await shot('s4-7islet');
+console.log(await g.page.evaluate(() => { const i = window.tavi.renderer.info; return [i.render.calls, i.render.triangles]; }));
+console.log(g.errors); await g.browser.close();

@@ -4,7 +4,7 @@ import { Input } from './core/input';
 import { FollowCamera } from './sim/camera';
 import { Player } from './sim/player';
 import { World } from './sim/world';
-import { buildWorld, makeSky } from './gfx/build';
+import { buildWorld, eyeU, hookU, makeSky } from './gfx/build';
 import { blendEnv, easeU, setInner, U } from './gfx/env';
 import { Tavi } from './tavi/tavi';
 import { TouchControls } from './ui/touch';
@@ -79,7 +79,18 @@ export class Game {
       if (q) u.set(q.p.x, q.p.y, q.p.z, q.r * Math.min(1, q.age / 0.35) * Math.min(1, (q.life - q.age) / 2)); else u.set(0, -9999, 0, 0);
     }
     U.uGround.value.copy(this.at);
+    if (p.nearSwing) hookU.uHook.value.copy(p.nearSwing.p); else hookU.uHook.value.set(0, -9999, 0);
+    this.watch(dt);
     this.touch.hint(!!p.nearSwing);
+  }
+  /** The dragon's eye follows Tavi, widens as they come close, and blinks when they are far away. */
+  private watch(dt: number) {
+    const a = this.at, h = Math.max(a.y, 12), k = 1 - Math.exp(-2.5 * dt), g = eyeU.uGaze.value, d = Math.hypot(a.x, a.y, a.z);
+    const gx = a.x / (h + Math.hypot(a.x, a.z)), gz = a.z / (h + Math.hypot(a.x, a.z));
+    g.x += (gx * 0.45 - g.x) * k; g.y += (gz * 0.32 - g.y) * k;
+    eyeU.uWide.value += ((d < 45 ? 1 : d < 130 ? 0.45 : 0.15) - eyeU.uWide.value) * k * 0.6;
+    const t = this.time % 7.3, b = d > 40 && t < 0.7 ? Math.abs(t / 0.35 - 1) : 1;
+    eyeU.uLid.value = b * 1.35 - 0.05;
   }
   draw() {
     const c = this.camera, f = this.follow;

@@ -1,4 +1,10 @@
 import type { Loop } from './recipe';
-import { nurseryLoop } from './nursery';
+import { emberfall } from './emberfall';
 
-export const dreamLoop: Loop = nurseryLoop;
+/** The dreams, top to bottom. Add a recipe here to add a dream. */
+export const dreamLoop: Loop = {
+  recipes: [emberfall],
+  start: [0, 600, 0],
+  floor: -260,
+  clouds: [{ y0: 545, y1: 800, strength: 1 }],
+};
