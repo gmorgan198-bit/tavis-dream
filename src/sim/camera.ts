@@ -16,6 +16,8 @@ export class FollowCamera {
   /** 0 = calm: no speed zoom, slower auto-turn. */
   motion = 1;
   inside = false;
+  /** Multiplies follow distance. The test room uses it for close-ups. */
+  zoom = 1;
   private focus = new Vector3();
   private clear = 7;
   private autoRate = 0;
@@ -60,7 +62,7 @@ export class FollowCamera {
     dist += this.motion * clamp((sp - 12) * 0.075, 0, 2.6);
     this.pitch = damp(this.pitch, rest, 1.5 * auto, dt);
     this.pitch = clamp(this.pitch, -1.15, 1.3);
-    this.dist = damp(this.dist, dist, 2, dt);
+    this.dist = damp(this.dist, dist * this.zoom, 2, dt);
     this.fov = damp(this.fov, 62 + this.motion * clamp((sp - 14) * 0.42, 0, 12), 2.2, dt);
 
     // Focus leads with velocity so it does not trail at speed, and ignores small hops.

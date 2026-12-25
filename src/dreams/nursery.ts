@@ -4,7 +4,7 @@ import type { DreamRecipe, Loop } from './recipe';
 export const nursery: DreamRecipe = {
   id: 'nursery', title: 'The Nursery', style: 'plain',
   palette: { skyTop: '#b9a7ff', skyMid: '#ffd9ec', skyLow: '#fff3da', sun: '#fff6d8', shadow: '#8f78d8', light: '#fffaf0', inner: '#ffb8d8', accent: '#ff7fb0' },
-  tavi: { a: '#8f7be8', b: '#ff9fc2', belly: '#ffe9dc', glow: '#ffd66b' },
+  tavi: { a: '#8f7be8', b: '#ff9fc2', belly: '#ffd9c8', glow: '#ffd66b' },
   sunDir: [0.45, 0.8, 0.35], fog: 0.0065, gravity: 1, band: [-200, 1000],
   materials: {
     floor: { look: 'plain', color: '#f6e6f2', color2: '#cdb6f0', slick: 0.2, bounce: 0, swim: 'dive' },

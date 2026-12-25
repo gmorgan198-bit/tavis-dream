@@ -23,3 +23,24 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 button:focus-visible{outline:3px solid #ffd66b;outline-offset:2px}
 .panel button[aria-pressed=true]{background:#fff;color:#3a1d52}
 `;
+export const CSS_MENU = `
+.title{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;background:radial-gradient(120% 110% at 50% 100%,#ff9d7a 0,#c2528f 38%,#4b2374 72%,#24103f 100%);transition:opacity .9s;z-index:5;padding:20px}
+.title.gone{opacity:0;pointer-events:none}
+.title h1{font-family:"Baloo 2","Fredoka","Nunito","Avenir Next Rounded",system-ui,sans-serif;font-weight:800;font-size:clamp(44px,11vh + 2vw,104px);line-height:.95;letter-spacing:-.02em;color:#fff3dc}
+.title h1 span{display:inline-block;animation:bob 3.4s ease-in-out infinite}
+.title p{font-size:16px;max-width:34em;line-height:1.45;color:#ffe3d2}
+.title button{font:inherit;font-weight:700;font-size:20px;color:#4b2374;background:#ffd98a;border:0;border-radius:40px;min-height:60px;padding:0 38px;cursor:pointer}
+.title button[disabled]{background:#fff3;color:#fff}
+@keyframes bob{50%{transform:translateY(-.09em) rotate(-1.5deg)}}
+@media (prefers-reduced-motion:reduce){.title h1 span{animation:none}}
+.panel{position:fixed;z-index:4;background:#2a1540e6;border-radius:20px;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;max-height:calc(100% - 24px);overflow:auto;touch-action:pan-y}
+.panel[hidden]{display:none}
+.menu{right:calc(12px + env(safe-area-inset-right));top:12px;width:min(400px,calc(100% - 24px))}
+.menu h2{font-size:18px;width:100%}.menu .row{display:flex;gap:8px;align-items:center;width:100%;flex-wrap:wrap}.menu .row b{font-weight:600;min-width:86px;font-size:14px}
+.menu p{font-size:13px;line-height:1.5;width:100%;color:#f3dff0}
+.room{left:calc(10px + env(safe-area-inset-left));top:10px;bottom:10px;width:196px;padding:10px;background:#2a1540b8;gap:6px}
+.room button{width:100%;font-size:14px;text-align:left;border-radius:14px}
+.in-room .touch .stick{margin-left:0}
+.turn{display:none}
+@media (orientation:portrait) and (pointer:coarse){.turn{display:block;position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#2a1540cc;padding:8px 16px;border-radius:20px;font-size:14px;z-index:3;white-space:nowrap}}
+`;

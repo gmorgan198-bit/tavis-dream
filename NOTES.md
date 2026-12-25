@@ -21,3 +21,12 @@ Choices made without asking, newest stage last.
 - **Camera never rolls**, turns at a limited rate, and leaves the view alone if you run towards it.
 - The camera may enter solids only while Tavi swims in one; a soft window keeps Tavi visible.
 - All feel numbers sit in one `FEEL` table in `src/sim/player.ts`.
+
+## Stage 3: Tavi and the test room
+- **One mesh from a distance field** (about 14k vertices), skinned automatically by nearness to bones. Tests check it
+  is a single closed surface.
+- **Eyes are painted in the skin shader**, not separate balls: crisp at any distance, and lids are free.
+- **Poses are plain numbers with hand and foot targets**, so any two can be blended without breaking a limb.
+- **Ears grow while gliding.** Dream logic beats anatomy.
+- **The test room plays real physics.** Each button runs scripted input through the actual game, not canned clips.
+- No mouth: feeling is carried by eyes, ears, trunk and tail.
