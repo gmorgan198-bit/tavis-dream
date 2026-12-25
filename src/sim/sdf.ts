@@ -1,4 +1,5 @@
 import type { Part, TerrainShape, V3 } from '../dreams/recipe';
+import { slopeMid } from '../dreams/places';
 import { clamp, hash2, lerp, noise2, smin, smooth } from '../core/math';
 
 /** Signed distance shapes. Negative is inside. These drive collision, camera, meshing and baked shading. */
@@ -122,7 +123,7 @@ function slopeBase(x: number, z: number, y: number, width: number, length: numbe
   // Rollers. They get longer as speed builds.
   h += Math.sin(z * 0.052 + Math.sin(x * 0.03) * 0.8) * 2.4 * smooth(40, 140, z) * (1 - smooth(length - 170, length - 110, z));
   // A swooping valley floor that wanders left and right, with banked walls.
-  const mid = Math.sin(z * 0.011) * 22 * smooth(30, 160, z) * (1 - smooth(length - 220, length - 90, z));
+  const mid = slopeMid(z);
   const s = (x - mid) / width;
   h += s * s * 74;
   h += noise2(x * 0.022 + 9, z * 0.022) * 3.2 * smooth(12, 50, Math.abs(x - mid));

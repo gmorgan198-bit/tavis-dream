@@ -1,6 +1,7 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, ConeGeometry, Group, IcosahedronGeometry, NormalBlending, SphereGeometry, TorusGeometry, Vector2, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Feature, SurfaceMaterial, V3 } from '../dreams/recipe';
-import { clamp, rng } from '../core/math';
+import { slopeMid } from '../dreams/places';
+import { clamp, hash2, lerp, rng } from '../core/math';
 import type { Collider, World } from '../sim/world';
 import { basis } from '../sim/sdf';
 import { meshSdf } from './mesher';
@@ -139,6 +140,22 @@ export function setTint(g: BufferGeometry, hex?: string) {
   g.setAttribute('tint', new BufferAttribute(a, 3));
 }
 
+/** Paints each flat triangle. Neighbours group into larger planes, and slopes facing the light run warmer. */
+function facetTint(g: BufferGeometry, pal: string[]) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, n = P.length / 3, a = new Float32Array(n * 3), c = new Color(), cols = pal.map((h) => new Color(h));
+  for (let i = 0; i < n; i += 3) {
+    const x = (P[i * 3] + P[i * 3 + 3] + P[i * 3 + 6]) / 3, z = (P[i * 3 + 2] + P[i * 3 + 5] + P[i * 3 + 8]) / 3;
+    const side = Math.abs(x - slopeMid(z)), k = hash2(Math.floor((x + z * 0.45) / 24), Math.floor((z - x * 0.7) / 31)), j = hash2(Math.round(x * 3), Math.round(z * 3));
+    // The ski line stays pale, so the way down always reads.
+    const calm = clamp(1 - side / 34, 0, 1);
+    c.copy(cols[Math.floor(k * (calm > 0.35 ? 3 : cols.length))]);
+    if (j > 0.86) c.copy(cols[Math.floor(j * 97) % (calm > 0.35 ? 4 : cols.length)]);
+    c.multiplyScalar(0.93 + 0.12 * j + N[i * 3] * 0.12);
+    for (let q = 0; q < 3; q++) c.toArray(a, (i + q) * 3);
+  }
+  g.setAttribute('tint', new BufferAttribute(a, 3));
+}
+
 /** Joins geometries that share a material, to keep draw calls low. */
 export function merge(gs: BufferGeometry[]): BufferGeometry {
   if (gs.length === 1) return gs[0];
@@ -169,7 +186,7 @@ export function* buildWorld(world: World): Generator<number, Group[]> {
   for (const c of world.colliders) {
     const g = geometryFor(c);
     if (g) {
-      setTint(g, c.feature.kind === 'box' ? c.feature.color : undefined);
+      if (c.mat.palette) facetTint(g, c.mat.palette); else setTint(g, c.feature.kind === 'box' ? c.feature.color : undefined);
       bakeShade(g, world, new Vector3(...world.loop.recipes[c.dream].sunDir).normalize());
       const b = batches.get(c.mat) ?? { gs: [], dream: c.dream };
       b.gs.push(g); batches.set(c.mat, b);
@@ -221,6 +238,16 @@ function decorate(world: World, dream: number, group: Group) {
     for (const u of ups) { const m = new Mesh(g, mat); m.position.set(...u.p); m.scale.set(u.r, u.h, u.r); m.renderOrder = 20; m.frustumCulled = false; group.add(m); }
   }
   const hooks = world.swings.filter((s) => s.dream === dream);
+  const arms = hooks.filter((s) => s.arm).map((s) => {
+    // A crooked crane: a leaning mast, then a boom out to the hook.
+    const f = new Vector3(...s.arm!), top = new Vector3(lerp(f.x, s.p.x, 0.12), s.p.y + 5, lerp(f.z, s.p.z, 0.2)), end = s.p.clone().setY(s.p.y + 0.9);
+    const bar = (a: Vector3, b: Vector3, w: number, hex: string) => {
+      const g = new BoxGeometry(w, a.distanceTo(b), w * 0.7), m = new Mesh(g); m.position.copy(a).lerp(b, 0.5); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize()); m.updateMatrix(); g.applyMatrix4(m.matrix); setTint(g, hex);
+      g.setAttribute('shade', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2)); return g;
+    };
+    return merge([bar(f, top, 1.5, '#34489e'), bar(top, end, 0.8, '#cf5a3c')]);
+  });
+  if (arms.length) group.add(new Mesh(merge(arms), surfaceMaterial({ look: 'shard', color: '#ffffff', color2: '#ffffff', slick: 0, bounce: 0, swim: 'dive' })));
   if (hooks.length) {
     const gs = hooks.map((s) => {
       const g = new TorusGeometry(0.62, 0.13, 8, 26, Math.PI * 1.6); g.rotateZ(Math.PI * 0.7); g.translate(s.p.x, s.p.y, s.p.z);

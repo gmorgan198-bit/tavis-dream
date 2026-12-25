@@ -1,0 +1,12 @@
+import { open } from './harness.mjs';
+const g = await open(); const { go, place, shot } = g; const L = (n, r) => console.log(n, JSON.stringify(r));
+console.log('load', g.loadMs);
+await g.page.addStyleTag({ content: '.hud,.touch{display:none!important}' });
+await place([0, -300, 0], [0, -20, 6]); L('drop', await go(1.3, { y: 1 })); await shot('s6-0');
+L('ski', await go(3, { y: 1 })); await shot('s6-1'); L('ski', await go(3.5, { y: 1 })); await shot('s6-2'); L('ski', await go(3.5, { y: 1 })); await shot('s6-3');
+await place([-15, -505, 480], [0, 0, 20]); L('dip', await go(1.2, { y: 1 })); L('swing', await go(0.9, { y: 1, tail: true })); await shot('s6-4');
+await place([5, -588, 690], [0, 0, 20]); L('castle', await go(2, { y: 1 })); await shot('s6-5');
+await place([0, -660, 860], [0, 0, 30]); L('run', await go(3, { y: 1 })); await shot('s6-6'); L('launch', await go(3, { y: 1 })); await shot('s6-7');
+L('lift', await go(4, { y: 0 })); await shot('s6-8'); L('sky', await go(4)); await shot('s6-9');
+console.log(await g.page.evaluate(() => { const i = window.tavi.renderer.info; return [i.render.calls, i.render.triangles]; }));
+console.log(g.errors); await g.browser.close();

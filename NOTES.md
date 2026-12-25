@@ -43,3 +43,11 @@ Choices made without asking, newest stage last.
 - **Crystal is `swim: 'auto'`**: Tavi slips in without a button. Rock needs Dive held.
 - Seen from inside, crystal becomes stained glass panes: a surface to look at beats plain fog.
 - Bug found by test: reversing exactly straight up could not turn Tavi. Fixed in `turnTowards`.
+
+## Stage 6: cubist slope and loop
+- **Physics uses the exact drawn facets**, but bends speed along them so facet edges never cost momentum.
+- The ski line is painted pale so the way down always reads; saturated colour lives on the walls.
+- Swings, ramps and castles sit on the natural line. All can be ignored.
+- **The loop needs no portal.** The kicker throws Tavi into a wind column; the wrap happens in cloud that is
+  fully opaque on both sides, and a test checks that.
+- Edge winds get stronger the further out Tavi goes, so holding forward cannot escape the world.

@@ -111,7 +111,7 @@ export class World {
   sample(x: number, y: number, z: number, max = 40): number {
     let best = max;
     this.hit = null;
-    for (const c of this.colliders) {
+    for (const c of this.near(x, y, z)) {
       const dx = Math.max(c.min[0] - x, 0, x - c.max[0]);
       const dy = Math.max(c.min[1] - y, 0, y - c.max[1]);
       const dz = Math.max(c.min[2] - z, 0, z - c.max[2]);
@@ -126,6 +126,21 @@ export class World {
     if (this.hit) this.hitMat = this.hit.mat;
     return best;
   }
+  /** Colliders that could be within 40 m, looked up by 32 m cell and remembered. */
+  private near(x: number, y: number, z: number): Collider[] {
+    const i = Math.floor(x / 32), j = Math.floor(y / 32), k = Math.floor(z / 32);
+    if (i === this.ci && j === this.cj && k === this.ck) return this.cell;
+    this.ci = i; this.cj = j; this.ck = k;
+    const key = (i + 512) * 1048576 + (j + 512) * 1024 + (k + 512);
+    let l = this.cells.get(key);
+    if (!l) {
+      const a = [i * 32 - 41, j * 32 - 41, k * 32 - 41], b = [i * 32 + 73, j * 32 + 73, k * 32 + 73];
+      l = this.colliders.filter((c) => [0, 1, 2].every((q) => c.max[q] >= a[q] && c.min[q] <= b[q]));
+      this.cells.set(key, l);
+    }
+    return (this.cell = l);
+  }
+  private cells = new Map<number, Collider[]>(); private cell: Collider[] = []; private ci = NaN; private cj = NaN; private ck = NaN;
   sampleV(p: Vector3, max?: number) { return this.sample(p.x, p.y, p.z, max); }
 
   normal(p: Vector3, out: Vector3, e = E): Vector3 {
@@ -153,7 +168,7 @@ export class World {
       const k = (1 - smooth(u.r * 0.7, u.r, r)) * (1 - smooth(u.h * 0.8, u.h, h));
       if (u.lift * k > o.lift) {
         o.lift = u.lift * k; o.always = u.always;
-        const w = u.always ? 0 : 1.2 / Math.max(u.r, 1);
+        const w = u.always ? 0.35 : 1.2 / Math.max(u.r, 1);
         o.pullX = -dx * w; o.pullZ = -dz * w;
       }
     }
@@ -162,7 +177,7 @@ export class World {
       const out = e.outside(p.x, p.z);
       if (out < 0 || p.y < e.floor || p.y > e.top(p.x, p.z) + 18) continue;
       if (o.lift < 26) { o.lift = 26; o.always = true; }
-      const l = Math.hypot(p.x - e.cx(p.x), p.z - e.cz(p.z)) || 1, k = 16 / l;
+      const l = Math.hypot(p.x - e.cx(p.x), p.z - e.cz(p.z)) || 1, k = (18 + out * 0.8) / l;
       o.pullX = -(p.x - e.cx(p.x)) * k; o.pullZ = -(p.z - e.cz(p.z)) * k;
     }
     return o;

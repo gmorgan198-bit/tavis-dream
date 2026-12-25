@@ -133,7 +133,7 @@ export class Player {
 
     if (wind.lift > 0 && this.mode !== 'swim' && this.mode !== 'swing') {
       const m = this.mode;
-      if (wind.always) { v.y = damp(v.y, wind.lift, 1.6, dt); v.x += wind.pullX * dt; v.z += wind.pullZ * dt; }
+      if (wind.always) { v.y = damp(v.y, wind.lift, 1.6, dt); v.x = damp(v.x, wind.pullX, 1.1, dt); v.z = damp(v.z, wind.pullZ, 1.1, dt); }
       else if (m === 'glide') { v.x += wind.pullX * wind.lift * dt * 0.5; v.z += wind.pullZ * wind.lift * dt * 0.5; }
       else if (m === 'air') v.y += clamp((wind.lift * 0.35 - v.y) * 1.2, 0, g * 0.85) * dt;
     }
@@ -231,7 +231,7 @@ export class Player {
     }
     const slick = this.world.hitMat?.slick ?? 0;
     // Drag settles near skiMax on the steepest line. Tucking (stick forward) is a little faster.
-    s *= Math.exp(-(lerp(0.75, 0.1, slick) + (s / FEEL.skiMax) ** 2 * 0.22) * dt);
+    s *= Math.exp(-(lerp(0.75, 0.0, slick) + (s / FEEL.skiMax) ** 2 * 0.22) * dt);
     if (v.lengthSq() > 1e-4) v.setLength(s);
     const flat = this.normal.y > 0.985;
     if ((s < 6.5 && flat && this.modeTime > 0.4) || (s < 2.5 && this.normal.y > 0.8)) { this.skiLatch = false; this.set('run'); }
@@ -555,6 +555,8 @@ export class Player {
       const wasAir = !this.grounded;
       const before = v.length();
       v.addScaledVector(n, impact);
+      // Sliding over a small change of angle bends speed, it does not spend it.
+      if (!wasAir && impact < before * 0.4 && v.lengthSq() > 0.01) v.setLength(before);
       if (floor && wasAir) this.land(impact, before, c);
     }
     if (floor) {
@@ -572,7 +574,7 @@ export class Player {
     const v = this.vel, s = v.length(), vn = v.dot(this.normal);
     if (vn > 0 && this.mode !== 'run') return; // free to launch
     v.addScaledVector(this.normal, -vn);
-    if (this.mode !== 'run' && v.lengthSq() > 0.01) v.setLength(lerp(v.length(), s, 0.9));
+    if (this.mode !== 'run' && v.lengthSq() > 0.01) v.setLength(s);
   }
 
   private land(impact: number, before: number, c: Controls) {

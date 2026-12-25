@@ -52,13 +52,13 @@ export class FollowCamera {
     this.yaw = wrapAngle(this.yaw + this.autoRate * dt);
 
     // Resting pitch depends on what is worth seeing.
-    let rest = 0.24, dist = 6.6;
-    if (m === 'ski') { rest = 0.3 + (1 - p.normal.y) * 0.5; dist = 8.4; }
-    else if (m === 'swim') { rest = clamp(0.2 - (p.vel.y / (sp + 4)) * 0.75, -0.5, 0.95); dist = 7.2; }
-    else if (m === 'glide') { rest = 0.34; dist = 9; }
-    else if (m === 'swing') { rest = 0.12; dist = 10.5; }
-    else if (!p.grounded && p.vel.y < -14) { rest = lerp(0.3, 1.02, smooth(-14, -36, p.vel.y)); dist = 9; }
-    else if (!p.grounded && p.vel.y > 18) { rest = -0.1; dist = 9.5; }
+    let rest = 0.24, dist = 5.7;
+    if (m === 'ski') { rest = 0.3 + (1 - p.normal.y) * 0.5; dist = 7; }
+    else if (m === 'swim') { rest = clamp(0.2 - (p.vel.y / (sp + 4)) * 0.75, -0.5, 0.95); dist = 6.3; }
+    else if (m === 'glide') { rest = 0.34; dist = 7.6; }
+    else if (m === 'swing') { rest = 0.12; dist = 9.4; }
+    else if (!p.grounded && p.vel.y < -14) { rest = lerp(0.3, 1.02, smooth(-14, -36, p.vel.y)); dist = 7.8; }
+    else if (!p.grounded && p.vel.y > 18) { rest = -0.1; dist = 8.2; }
     dist += this.motion * clamp((sp - 12) * 0.075, 0, 2.6);
     this.pitch = damp(this.pitch, rest, 1.5 * auto, dt);
     this.pitch = clamp(this.pitch, -1.15, 1.3);

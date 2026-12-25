@@ -143,6 +143,19 @@ void main(){
     float pulse=.5+.5*sin(uTime*1.4-length(vP-vec3(0.,-70.,0.))*.12+vP.y*.11);
     glow+=mix(uAccent,vec3(1.,.45,.75),smoothstep(.35,.65,vnoise(vP*.03)))*vein*uGlow*(.35+.55*pulse);
   #endif
+  #ifdef LOOK_shard
+    // Cubist passage: planes slide through each other, each with its own tone and hatching.
+    alb=vec3(1.); vec3 sp=vP*.115; float tone=0.; float ink=0.;
+    vec3 pl[4]; pl[0]=vec3(.81,.23,.54); pl[1]=vec3(-.58,.36,.73); pl[2]=vec3(.31,.88,-.36); pl[3]=vec3(.12,-.41,.9);
+    for(int i=0;i<4;i++){ float fi=float(i); float u=dot(sp,pl[i])*(1.+.23*fi)+fi*3.7; float b=fract(u); float id=hash1(vec2(floor(u),fi));
+      tone+=(id-.5)*(1.-b)*.34; float e=fwidth(u); ink=max(ink,(1.-smoothstep(e*.6,e*1.8,min(b,1.-b)))*step(.35,id)*smoothstep(.16,.03,e)); }
+    alb*=1.+tone;
+    float hz=1.-smoothstep(10.,70.,distance(vP,cameraPosition));
+    float hatchSide=step(.09,tone); vec3 hd=n.y>.7?vec3(.8,0.,.6):vec3(.5,.8,.3); float hu=dot(vP,hd)*2.6;
+    alb*=1.-.16*hatchSide*hz*smoothstep(.55,.8,abs(fract(hu)-.5)*2.);
+    alb*=1.+(vnoise(vP*vec3(2.,6.,2.))-.5)*.16*hz;
+    alb=mix(alb,uShadow*.75,ink*.4);
+  #endif
   alb*=vTint;
   #ifndef LOOK_quilt
   if(vPuff>.01){ vec3 b; vec3 q=quilt(vP,n,b); alb=mix(alb,q,vPuff*.85); n=normalize(n+b*.7*vPuff); spec+=.3*vPuff; }
@@ -189,6 +202,18 @@ void main(){
     vec3 cc=mix(uSkyLow*1.05,uSkyTop*1.3,smoothstep(.55,.85,f));
     c=mix(c,cc,cl*.62*uStyle.x);
     c+=uSkyLow*uStyle.x*.35*threads0(f*9.)*cl;
+  }
+  // Cubist sky: the same sunset seen from several places, cut and laid side by side.
+  if(uStyle.z>.01){
+    vec3 pl[5]; pl[0]=vec3(.72,.31,.62); pl[1]=vec3(-.64,.52,.56); pl[2]=vec3(.18,.79,-.58); pl[3]=vec3(-.35,.62,-.7); pl[4]=vec3(.93,.2,-.3);
+    float t=0.,ln=0.; vec3 off=vec3(0.);
+    for(int i=0;i<5;i++){ float fi=float(i); float u=dot(d,pl[i])*(2.1+.4*fi)+fi*.37; float id=hash1(vec2(floor(u),fi+2.)); float b=fract(u);
+      t+=(id-.5)*mix(1.,.35,b); off+=(vec3(id,hash1(vec2(id,fi)),fract(id*7.))-.5)*.16; float e=fwidth(u); ln=max(ln,(1.-smoothstep(e*.6,e*2.2,min(b,1.-b)))*step(.4,id)); }
+    float up=smoothstep(.02,.3,d.y);
+    vec3 q=skyBase(normalize(d+off)); q=mix(q,mix(vec3(.93,.62,.36),vec3(.36,.6,.72),smoothstep(-.25,.35,t)),.38); q*=1.+t*.26;
+    float sd=dot(normalize(d+off*.55),uSunDir); float ring=smoothstep(.955,.958,sd); float r2=smoothstep(.978,.981,sd);
+    q=mix(q,vec3(.98,.80,.36),ring*.9); q=mix(q,vec3(.93,.42,.27),r2*.9*step(.0,t)); q=mix(q,uSkyTop*.6,ln*.35);
+    c=mix(c,q,up*uStyle.z);
   }
   // Liquid: slow bands of light, and a bright ceiling.
   if(uStyle.y>.01){ float f=fbm(d*3.+vec3(0.,-uTime*.05,cameraPosition.y*.01)); c+=uStyle.y*(uAccent*.16*threads0(f*7.)*smoothstep(-.4,.6,d.y)+uSun*.35*pow(max(d.y,0.),5.)); }
