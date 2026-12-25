@@ -1,4 +1,4 @@
-import { Color, Vector3, Vector4 } from 'three';
+import { Color, CubeTexture, Vector3, Vector4 } from 'three';
 import type { DreamRecipe } from '../dreams/recipe';
 import { damp } from '../core/math';
 
@@ -23,7 +23,9 @@ export const U = {
   uPatch: { value: [0, 1, 2, 3].map(() => new Vector4(0, -9999, 0, 0)) },
   /** xyz centre, w age in seconds (negative = off). */
   uRipple: { value: [0, 1, 2, 3].map(() => new Vector4(0, -9999, 0, -1)) },
-  uRippleAmp: { value: 0 },
+  uRippleAmp: { value: 1 },
+  /** Small live reflection, high quality only. */
+  uMirror: { value: null as CubeTexture | null }, uMirrorOn: { value: 0 },
 };
 const COLS = [['uSkyTop', 'skyTop'], ['uSkyMid', 'skyMid'], ['uSkyLow', 'skyLow'], ['uSun', 'sun'], ['uShadow', 'shadow'], ['uLight', 'light'], ['uAccent', 'accent']] as const;
 const STYLES = { ember: 0, liquid: 1, cubist: 2, plain: 3 };

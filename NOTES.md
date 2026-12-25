@@ -51,3 +51,13 @@ Choices made without asking, newest stage last.
 - **The loop needs no portal.** The kicker throws Tavi into a wind column; the wrap happens in cloud that is
   fully opaque on both sides, and a test checks that.
 - Edge winds get stronger the further out Tavi goes, so holding forward cannot escape the world.
+
+## Stage 7: effects
+- Layers, in the order they are drawn: world shaders, reflections, motes and bursts, trails, glow, then grading,
+  paper grain and vignette.
+- **Reflections are a tiny mirror cube seen from Tavi**, one face refreshed per frame, used by crystal and the eye.
+  High quality only. They are approximate, not ray traced.
+- **Glow threshold depends on the art style.** The cubist dream's pale paper ground burnt out with the shared one.
+- Trails were bold at first and looked like strings. Thinner and fading sooner reads as speed.
+- **Auto quality starts at medium and adapts** (`src/core/quality.ts`): down fast, up slowly, and it never retries a
+  level that proved too heavy, so the picture does not flicker between two.

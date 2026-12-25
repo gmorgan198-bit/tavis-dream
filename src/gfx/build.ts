@@ -1,6 +1,6 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, ConeGeometry, Group, IcosahedronGeometry, NormalBlending, SphereGeometry, TorusGeometry, Vector2, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Feature, SurfaceMaterial, V3 } from '../dreams/recipe';
-import { slopeMid } from '../dreams/places';
+import { SLOPE, slopeMid } from '../dreams/places';
 import { clamp, hash2, lerp, rng } from '../core/math';
 import type { Collider, World } from '../sim/world';
 import { basis } from '../sim/sdf';
@@ -146,10 +146,13 @@ function facetTint(g: BufferGeometry, pal: string[]) {
   for (let i = 0; i < n; i += 3) {
     const x = (P[i * 3] + P[i * 3 + 3] + P[i * 3 + 6]) / 3, z = (P[i * 3 + 2] + P[i * 3 + 5] + P[i * 3 + 8]) / 3;
     const side = Math.abs(x - slopeMid(z)), k = hash2(Math.floor((x + z * 0.45) / 24), Math.floor((z - x * 0.7) / 31)), j = hash2(Math.round(x * 3), Math.round(z * 3));
+    // The kicker faces away from the sun, so it gets warm paint.
+    const kick = z > SLOPE.length - 95;
     // The ski line stays pale, so the way down always reads.
     const calm = clamp(1 - side / 34, 0, 1);
     c.copy(cols[Math.floor(k * (calm > 0.35 ? 3 : cols.length))]);
     if (j > 0.86) c.copy(cols[Math.floor(j * 97) % (calm > 0.35 ? 4 : cols.length)]);
+    if (kick) c.set(['#ffb35c', '#ff8f7a', '#ffd9a0', '#f27a8c', '#ffc36b'][Math.floor((j + k) * 7) % 5]).multiplyScalar(1.15);
     c.multiplyScalar(0.93 + 0.12 * j + N[i * 3] * 0.12);
     for (let q = 0; q < 3; q++) c.toArray(a, (i + q) * 3);
   }

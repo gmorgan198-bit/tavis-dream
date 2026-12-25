@@ -23,13 +23,13 @@ const switching = async (into: 'dream' | 'room') => {
 const room = new Room(game, [nursery, ...dreamLoop.recipes.filter((r) => r !== nursery)].map((r) => r.tavi), () => void switching('dream'));
 const menu = new Menu(game, settings, {
   room: () => void switching('room'), restart: () => void game.restart(),
-  quality: () => {}, sound: () => {}, calm: (c) => { game.setCalm(c); },
+  quality: (q) => game.setQuality(q), sound: () => {}, calm: (c) => { game.setCalm(c); },
 });
 let busy = false;
 (window as never as Record<string, unknown>).taviRoom = room;
 game.onMenu = () => menu.toggle();
 game.tick = (dt) => room.update(dt);
-game.setCalm(settings.calm);
+game.setCalm(settings.calm); game.setQuality(settings.quality);
 
 const inRoom = query.has('room');
 await game.load(inRoom ? nurseryLoop : dreamLoop, (x) => title?.progress(x));
@@ -48,7 +48,7 @@ if (!testing) {
     requestAnimationFrame(loop);
     const dt = (now - last) / 1000; last = now;
     if (busy) return;
-    if (!menu.open) game.update(dt); else game.input.read(0);
+    if (!menu.open) { game.pace(dt); game.update(dt); } else game.input.read(0);
     game.draw();
   };
   requestAnimationFrame(loop);

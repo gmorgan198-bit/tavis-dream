@@ -33,6 +33,9 @@ vec3 fogged(vec3 c, vec3 wp){
 
 /** Fragment only: uses gl_FragCoord and discard. */
 export const WINDOW = /* glsl */ `
+uniform samplerCube uMirror; uniform float uMirrorOn;
+/** What a shiny surface sees: the live mirror if there is one, else the sky. */
+vec3 reflected(vec3 r){ vec3 s=skyBase(r); if(uMirrorOn>.5) s=mix(s,textureCube(uMirror,r).rgb,.8); return s; }
 /** Soft-edged window so Tavi stays visible when something is in the way. */
 void window(vec3 wp){
   if(uXray<.01) return;
@@ -165,11 +168,20 @@ void main(){
   float sky=.5+.5*n.y;
   vec3 c=alb*mix(uShadow,uLight,lit)*(.72+.28*sky)*mix(.55,1.,vShade.x);
   vec3 H=normalize(V+uSunDir); c+=uSun*spec*pow(max(dot(n,H),0.),32.)*vShade.y;
-  c+=skyBase(reflect(-V,n))*pow(1.-max(dot(n,V),0.),4.)*.22;
+  float fr=pow(1.-max(dot(n,V),0.),4.); vec3 rd=reflect(-V,n);
+  #if defined(LOOK_crystal)||defined(LOOK_quilt)
+    c+=reflected(rd)*(.2+.7*fr)*(1.-back);
+  #else
+    c+=skyBase(rd)*fr*.22;
+  #endif
   // Contact shadow: where Tavi would land. The most useful cue in the game.
   float sd=length(vP.xz-uTavi.xz); float up=uTavi.y-vP.y;
   float sh=(1.-smoothstep(.15,.62+up*.03,sd))*step(-.2,up)*(1.-smoothstep(4.,40.,up)*.75)*step(.3,n.y);
   c=mix(c,c*uShadow*.75,sh*.75);
+  // Rings spread from wherever Tavi lands, dives in or bursts out.
+  for(int i=0;i<4;i++){ vec4 q=uRipple[i]; if(q.w<0.) continue; float rr=distance(vP,q.xyz); float R=q.w*11.;
+    float ring=exp(-pow((rr-R)*1.1,2.))+.5*exp(-pow((rr-R*.6)*1.5,2.)); float fade=max(0.,1.-q.w/1.5);
+    c+=(uAccent*.55+alb*.45)*ring*fade*fade*uRippleAmp; }
   // Light nets drifting over everything under the surface.
   if(uStyle.y>.01){ vec2 cq=vP.xz*.16+vP.y*.05; float ca=abs(sin(cq.x+uTime*.5+sin(cq.y*1.7+uTime*.35)*1.2)*sin(cq.y*1.2-uTime*.4+sin(cq.x*1.4)*1.3));
     c+=uSun*pow(1.-ca,9.)*.4*uStyle.y*smoothstep(-.3,.8,n.y)*vShade.y; }
@@ -254,7 +266,7 @@ void main(){
   deep+=vec3(.7,1.,.9)*step(.9,st)*smoothstep(.16,.0,length(sf))*(.6+.4*sin(uTime*3.+st*90.));
   float in_=smoothstep(1.04,.96,pup)*smoothstep(.8,.74,abs(g.y));
   c=mix(c,deep,in_); c+=vec3(.4,1.,.85)*exp(-abs(pup-1.)*9.)*.35;
-  vec3 R=reflect(-V,n); c+=skyBase(R)*(.06+.6*pow(1.-max(dot(n,V),0.),3.));
+  vec3 R=reflect(-V,n); c+=reflected(R)*(.15+.75*pow(1.-max(dot(n,V),0.),3.));
   c+=vec3(1.)*smoothstep(.985,.995,dot(R,uSunDir));
   // Lids slide over from the corners' axis when it blinks.
   float lid=abs(e.y)+.25*e.x*e.x; float shut=smoothstep(uLid-.03,uLid+.03,lid);

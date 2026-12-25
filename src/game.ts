@@ -1,5 +1,6 @@
-import { ColorManagement, Group, LinearSRGBColorSpace, Material, Mesh, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
-import type { Loop } from './dreams/recipe';
+import { ColorManagement, Group, LinearSRGBColorSpace, CubeCamera, Material, Mesh, WebGLCubeRenderTarget, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { DreamRecipe, Loop } from './dreams/recipe';
+import { Governor } from './core/quality';
 import { Input } from './core/input';
 import { FollowCamera } from './sim/camera';
 import { Player } from './sim/player';
@@ -7,6 +8,9 @@ import { World } from './sim/world';
 import { buildWorld, eyeU, hookU, makeSky } from './gfx/build';
 import { blendEnv, easeU, setInner, U } from './gfx/env';
 import { Tavi } from './tavi/tavi';
+import { Particles } from './gfx/particles';
+import { Post } from './gfx/post';
+import type { GameEvent } from './sim/player';
 import { TouchControls } from './ui/touch';
 
 ColorManagement.enabled = false;
@@ -18,21 +22,31 @@ export class Game {
   input: Input; touch: TouchControls;
   world!: World; player!: Player; follow!: FollowCamera; groups: Group[] = [];
   time = 0; private acc = 0; at = new Vector3();
-  tavi = new Tavi(); recipeIndex = -1;
+  tavi = new Tavi(); recipeIndex = -1; fx = new Particles(); post: Post; private mirror = new CubeCamera(0.5, 400, new WebGLCubeRenderTarget(96)); private face = 0; private rip = 0; reflect = false; ratio = 1; governor = new Governor();
 
   constructor() {
     document.body.prepend(this.canvas);
-    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.outputColorSpace = LinearSRGBColorSpace;
+    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = LinearSRGBColorSpace; this.post = new Post(this.renderer, 4);
+    this.mirror.coordinateSystem = this.renderer.coordinateSystem; this.mirror.updateCoordinateSystem(); U.uMirror.value = this.mirror.renderTarget.texture;
     this.input = new Input(this.canvas); this.touch = new TouchControls(this.input, this.canvas);
-    this.scene.add(makeSky(), this.tavi.mesh);
+    this.scene.add(makeSky(), this.tavi.mesh, this.fx.group);
     addEventListener('resize', () => this.resize()); this.resize();
+  }
+  setQuality(q: string) { this.governor.set(q); this.applyTier(); }
+  /** Called with real frame times while playing. */
+  pace(dt: number) { if (this.governor.frame(dt)) this.applyTier(); }
+  private applyTier() {
+    const t = this.governor.tier;
+    this.ratio = Math.min(t.ratio, Math.max(devicePixelRatio, t.ratio < 1 ? t.ratio : 1)); this.reflect = t.reflect;
+    this.post.enabled = t.glow; this.post.setSamples(t.samples); this.fx.density(t.motes); this.resize();
   }
   onMenu = () => {}; tick = (_dt: number) => {}; private calm = false;
   setCalm(c: boolean) { this.calm = c; if (this.follow) this.follow.motion = c ? 0 : 1; }
   restart() { this.player.place(new Vector3(...this.world.loop.start)); this.follow.snap(this.player); this.tavi.reset(); }
   resize() {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); this.renderer.setSize(innerWidth, innerHeight, false);
+    this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(innerWidth, innerHeight, false);
+    this.post.size(Math.round(innerWidth * this.ratio), Math.round(innerHeight * this.ratio));
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
   }
   async load(loop: Loop, progress: (x: number) => void) {
@@ -61,7 +75,7 @@ export class Game {
       this.acc -= STEP;
       p.gravityScale += (recipe.gravity - p.gravityScale) * 0.02;
       p.step(STEP, f, this.follow.yaw, this.follow.pitch); w.tick(STEP);
-      for (const e of p.events) { if (e.delta) { this.follow.shift(e.delta); this.tavi.shift(e.delta); } this.tavi.react(e.type, e.power); }
+      for (const e of p.events) { if (e.delta) { this.follow.shift(e.delta); this.tavi.shift(e.delta); this.fx.shift(e.delta); } this.effect(e, recipe); this.tavi.react(e.type, e.power); }
       p.events.length = 0;
     }
     this.at.lerpVectors(p.prev, p.pos, this.acc / STEP);
@@ -70,6 +84,14 @@ export class Game {
     const di = w.loop.recipes.indexOf(recipe);
     if (di !== this.recipeIndex) { this.tavi.setColours(recipe.tavi, this.recipeIndex < 0); this.recipeIndex = di; }
     this.tavi.update(dt, p, this.at, this.camera.position);
+    const sp = p.speed, fast = Math.min(1, Math.max(0, (sp - 13) / 12)), ears = p.mode === 'glide' || p.mode === 'dive' ? Math.min(1, sp / 13) : p.mode === 'air' ? fast * 0.7 : 0;
+    this.fx.trails[0].update(dt, this.tavi.earTips[0], ears); this.fx.trails[1].update(dt, this.tavi.earTips[1], ears);
+    this.fx.trails[2].update(dt, this.tavi.tailTip, p.mode === 'swim' ? 0.7 : p.mode === 'ski' || p.spin > 0.3 ? 0.8 : p.mode === 'swing' ? 0 : fast * 0.6);
+    if (p.mode === 'ski' && p.grounded && sp > 9 && Math.random() < dt * (14 + 34 * Math.min(1, Math.abs(p.turnRate)))) {
+      this.fx.burst(this.tmp.copy(this.at).addScaledVector(p.normal, -0.5), 1, 2.5, [recipe.palette.light, recipe.palette.accent], 1.6, 0.16, this.tmp2.copy(p.vel).multiplyScalar(0.35));
+    }
+    this.fx.update(dt, recipe, p.vel);
+    for (const q of U.uRipple.value) if (q.w >= 0) q.w = q.w > 1.5 ? -1 : q.w + dt;
     U.uTime.value = this.time; U.uTavi.value.copy(this.at);
     const seen = p.inSolid || p.sinceSolid < 1 || p.inLiquid !== w.inLiquid(this.follow.pos);
     easeU('uXray', seen ? 1 : 0, 6, dt); easeU('uInside', this.follow.inside ? 1 : 0, 7, dt); easeU('uCloud', w.cloudAt(this.follow.pos.y), 9, dt);
@@ -83,6 +105,30 @@ export class Game {
     this.watch(dt);
     this.touch.hint(!!p.nearSwing);
   }
+  private tmp = new Vector3(); private tmp2 = new Vector3();
+  onEvent = (_e: GameEvent, _r: DreamRecipe) => {};
+  /** Rings and bursts that answer each move. */
+  private effect(e: GameEvent, r: DreamRecipe) {
+    const t = r.tavi, pal = [t.a, t.b, t.glow];
+    const n = { land: 9, bounce: 14, enter: 18, breach: 22, release: 12, flap: 6, bloom: 26, grab: 8, flip: 8, dive: 5 } as Partial<Record<GameEvent['type'], number>>;
+    const k = n[e.type]; this.onEvent(e, r);
+    if (!k || (e.type === 'land' && e.power < 0.25)) return;
+    this.tmp.copy(e.pos); if (e.type === 'land' || e.type === 'bounce' || e.type === 'bloom') this.tmp.y -= 0.45;
+    this.fx.burst(this.tmp, Math.round(k * Math.min(1.4, 0.5 + e.power * 0.6)), 3 + 3 * e.power, pal, e.type === 'breach' ? 2 : 1);
+    if (['land', 'bounce', 'enter', 'breach', 'bloom'].includes(e.type)) { const q = U.uRipple.value[this.rip++ % 4]; q.set(this.tmp.x, this.tmp.y, this.tmp.z, 0); }
+  }
+  /** One face of a tiny mirror per frame, seen from Tavi. */
+  private mirrorStep() {
+    U.uMirrorOn.value = 0;
+    if (!this.reflect) return;
+    const m = this.mirror, tex = U.uMirror.value, x = U.uXray.value, r = this.renderer;
+    m.position.copy(this.at).y += 1; m.updateMatrixWorld(true);
+    U.uMirror.value = this.blank.texture; U.uXray.value = 0; this.tavi.mesh.visible = this.fx.group.visible = false;
+    r.setRenderTarget(m.renderTarget as WebGLCubeRenderTarget, this.face); r.render(this.scene, m.children[this.face] as PerspectiveCamera); r.setRenderTarget(null);
+    this.face = (this.face + 1) % 6; this.tavi.mesh.visible = this.fx.group.visible = true;
+    U.uMirror.value = tex; U.uXray.value = x; U.uMirrorOn.value = 1;
+  }
+  private blank = new WebGLCubeRenderTarget(1);
   /** The dragon's eye follows Tavi, widens as they come close, and blinks when they are far away. */
   private watch(dt: number) {
     const a = this.at, h = Math.max(a.y, 12), k = 1 - Math.exp(-2.5 * dt), g = eyeU.uGaze.value, d = Math.hypot(a.x, a.y, a.z);
@@ -97,6 +143,7 @@ export class Game {
     c.position.copy(f.pos); c.lookAt(f.look); c.fov = f.fov; c.updateProjectionMatrix();
     // Only the dreams that could be seen from here are drawn. Cloud and rock hide the change.
     this.groups.forEach((g, i) => { const b = this.world.loop.recipes[i].band, y = c.position.y; g.visible = this.groups.length === 1 || (y > b[0] - 60 && y < b[1] + (i === 1 ? 190 : 60)); });
-    this.renderer.render(this.scene, c);
+    this.mirrorStep();
+    this.post.render(this.scene, c);
   }
 }
