@@ -11,6 +11,7 @@ import { Tavi } from './tavi/tavi';
 import { Particles } from './gfx/particles';
 import { Post } from './gfx/post';
 import type { GameEvent } from './sim/player';
+import { trouble } from './ui/trouble';
 import { TouchControls } from './ui/touch';
 
 ColorManagement.enabled = false;
@@ -26,7 +27,19 @@ export class Game {
 
   constructor() {
     document.body.prepend(this.canvas);
-    this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
+    try { this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' }); }
+    catch (e) {
+      // Some phones refuse the fast setting. A canvas that failed once cannot be reused.
+      trouble.note('Fast graphics refused', e); const c = document.createElement('canvas'); this.canvas.replaceWith(c); this.canvas = c;
+      this.renderer = new WebGLRenderer({ canvas: c, antialias: false });
+    }
+    this.renderer.debug.onShaderError = (gl, prog, vs, fs) => {
+      const info = [gl.getProgramInfoLog(prog), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join(' | '); if (gl.isContextLost()) return;
+      trouble.fail('Shader refused by this graphics chip', info);
+    };
+    let lost = 0;
+    this.canvas.addEventListener('webglcontextlost', () => { trouble.note('Graphics', 'the phone took the graphics away, probably short of memory'); lost = window.setTimeout(() => trouble.show('The picture stopped', 'The phone ran short of graphics memory. Close other apps, tap Try again, and choose Low quality in the menu.'), 4000); });
+    this.canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lost); this.setQuality('low'); });
     this.renderer.outputColorSpace = LinearSRGBColorSpace; this.post = new Post(this.renderer, 4);
     this.mirror.coordinateSystem = this.renderer.coordinateSystem; this.mirror.updateCoordinateSystem(); U.uMirror.value = this.mirror.renderTarget.texture;
     this.input = new Input(this.canvas); this.touch = new TouchControls(this.input, this.canvas);
@@ -40,6 +53,7 @@ export class Game {
     const t = this.governor.tier;
     this.ratio = Math.min(t.ratio, Math.max(devicePixelRatio, t.ratio < 1 ? t.ratio : 1)); this.reflect = t.reflect;
     this.post.enabled = t.glow; this.post.setSamples(t.samples); this.fx.density(t.motes); this.resize();
+    if (t.glow && !this.post.works()) { trouble.note('Glow', 'not supported by this graphics chip, using Low quality'); this.setQuality('low'); }
   }
   onMenu = () => {}; tick = (_dt: number) => {}; private calm = false;
   setCalm(c: boolean) { this.calm = c; if (this.follow) this.follow.motion = c ? 0 : 1; }

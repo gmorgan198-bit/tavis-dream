@@ -42,6 +42,12 @@ export class Post {
     this.final = mk(FINAL, { tex: { value: null }, g1: { value: null }, g2: { value: null }, g3: { value: null }, uTime: U.uTime, uStyle: U.uStyle, uInside: U.uInside });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.final); this.quad.frustumCulled = false; this.scene.add(this.quad);
   }
+  /** Whether this chip can really draw into the off-screen picture. */
+  works() {
+    const gl = this.r.getContext(); let ok = true;
+    for (const t of [this.main, this.t[0]]) { this.r.setRenderTarget(t); ok &&= gl.isContextLost() || gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; }
+    this.r.setRenderTarget(null); return ok;
+  }
   setSamples(n: number) { if (this.main.samples !== n) { this.main.samples = n; this.main.dispose(); } }
   size(w: number, h: number) {
     this.main.setSize(w, h);

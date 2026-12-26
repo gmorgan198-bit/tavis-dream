@@ -8,6 +8,32 @@
 <title>Tavi's Dream</title>
 </head>
 <body>
+<noscript>Tavi's Dream needs JavaScript. This viewer has it switched off: open the file in Chrome instead.</noscript>
+<script>
+/* Problem report. Plain old JavaScript on purpose: it must run even where the game itself cannot. Nothing is sent anywhere. */
+(function () {
+  var log = [], box = null, T = window.trouble = { log: log };
+  function gpu() {
+    try { var c = document.createElement('canvas').getContext('webgl2'); if (!c) return 'no WebGL 2'; var e = c.getExtension('WEBGL_debug_renderer_info'), n = c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER), l = c.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return n; } catch (x) { return 'unknown (' + x.message + ')'; }
+  }
+  T.note = function (what, why) { var m = what + ': ' + ((why && (why.stack || why.message)) || why || 'no detail'); m = String(m).slice(0, 900); if (log.length < 20 && log.indexOf(m) < 0) log.push(m); };
+  T.text = function () { return ["Tavi's Dream problem report", 'Browser: ' + navigator.userAgent, 'Graphics: ' + gpu(), 'Screen: ' + innerWidth + ' x ' + innerHeight + ' at ' + window.devicePixelRatio, 'Opened from: ' + location.protocol + (window.top !== window ? ' inside another page' : ''), 'Problems: ' + (log.length ? '' : 'none recorded')].concat(log).join('\n'); };
+  T.show = function (title, advice) {
+    if (box) box.remove();
+    box = document.createElement('div'); box.className = 'trouble'; box.setAttribute('role', 'alertdialog');
+    box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:9;overflow:auto;padding:20px;background:#2a1540;color:#fff3dc;font:16px/1.45 system-ui,sans-serif;touch-action:pan-y;-webkit-user-select:text;user-select:text';
+    var h = document.createElement('h2'), p = document.createElement('p'), pre = document.createElement('pre'), row = document.createElement('div'); h.textContent = title; p.textContent = advice; pre.textContent = T.text();
+    h.style.cssText = 'font-size:22px;margin:0 0 6px'; p.style.cssText = 'margin:0 0 12px;max-width:40em'; pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-size:13px;margin:14px 0 0;-webkit-user-select:text;user-select:text';
+    function add(label, act) { var b = document.createElement('button'); b.textContent = label; b.style.cssText = 'font:inherit;font-weight:600;min-height:48px;padding:0 20px;margin:0 10px 8px 0;border:0;border-radius:24px;background:#ffd98a;color:#3a1d52'; b.onclick = function () { act(b); }; row.appendChild(b); }
+    add('Copy report', function (b) { var pick = function () { var r = document.createRange(); r.selectNodeContents(pre); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = document.execCommand('copy') ? 'Copied' : 'Hold the text to copy it'; }; try { navigator.clipboard.writeText(pre.textContent).then(function () { b.textContent = 'Copied'; }, pick); } catch (x) { pick(); } });
+    add('Try again', function () { location.reload(); }); add('Close', function () { box.remove(); box = null; });
+    box.appendChild(h); box.appendChild(p); box.appendChild(row); box.appendChild(pre); document.body.appendChild(box);
+  };
+  T.fail = function (what, why) { T.note(what, why); T.show('The dream could not start', 'Please copy this report and paste it to Claude. If you opened the game from a chat or file preview, first try opening it in Chrome itself.'); };
+  addEventListener('error', function (e) { T.note('Error', e.error || e.message); if (!document.body.dataset.playing) T.fail('Stopped while starting', e.error || e.message); });
+  addEventListener('unhandledrejection', function (e) { T.note('Error', e.reason); if (!document.body.dataset.playing) T.fail('Stopped while starting', e.reason); });
+})();
+</script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import { nursery, nurseryLoop } from './dreams/nursery';
 import { dreamLoop } from './dreams/index';
 import { loadSettings, Menu, titleScreen } from './ui/menu';
 import { Sound } from './audio/sound';
+import { trouble } from './ui/trouble';
 import { Room } from './ui/room';
 import { CSS, CSS_MENU } from './ui/style.css';
 
@@ -50,13 +51,18 @@ if (!testing) {
   await title!.ready(); wakeSound();
   // Fullscreen and landscape, where the phone allows it.
   if (document.body.classList.contains('is-touch')) {
-    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape'); } catch { /* fine without */ }
+    // Never waited for: some viewers do not answer, and the dream must start regardless.
+    void (async () => { try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape'); } catch { /* fine without */ } })();
   }
-  let last = performance.now();
+  document.body.dataset.playing = '1';
+  let last = performance.now(), bad = 0;
   const loop = (now: number) => {
     requestAnimationFrame(loop);
     const dt = (now - last) / 1000; last = now;
     if (busy) return;
+    try { frame(dt); bad = 0; } catch (e) { trouble.note('While playing', e); if (++bad === 5) trouble.show('The dream got stuck', 'Please copy this report and paste it to Claude, then tap Try again.'); }
+  };
+  const frame = (dt: number) => {
     if (!menu.open) { game.pace(dt); game.update(dt); } else game.input.read(0);
     if (sound) {
       const p = game.player, w = game.world, r = w.loop.recipes[Math.max(0, game.recipeIndex)];

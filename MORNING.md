@@ -2,14 +2,10 @@
 
 Tavi's Dream is built and playable: all eight stages, three dreams, one seamless loop.
 
-## One thing needs you first
-**Nothing has reached GitHub.** Every push was refused (error 403) because the Claude GitHub App is not installed on
-this repository. All the work is committed, stage by stage, but only in the temporary workspace and in the two files
-sent to you in chat. To fix it, either:
-- install the app at https://github.com/apps/claude/installations/select_target, pick this repository, then ask me to
-  push while this session is still alive; or
-- on a computer, inside a clone of the repository: `git fetch /path/to/tavis-dream.bundle claude/funny-archimedes-wtiy6l:claude/funny-archimedes-wtiy6l`,
-  then `git push origin claude/funny-archimedes-wtiy6l`.
+## If it will not start
+The game now shows a **problem report** on screen when something fails, with a Copy button. Paste it to Claude. You can
+also open it from the menu. It stays on your phone; nothing is sent. Opening the file in Chrome itself, rather than a
+chat or file preview, is the first thing to try.
 
 ## How to play
 Open `docs/index.html` in Chrome, phone on its side, and tap **Dream**. It needs no internet.

@@ -71,3 +71,10 @@ Choices made without asking, newest stage last.
 - Landing rings tint pale ground instead of lighting it, which had burnt white patches into the cubist slope.
 - Tavi's colour wave blends to its glow colour instead of adding light, for the same reason.
 - Low quality draws straight to the screen with no glow pass. Its colours are slightly brighter as a result.
+
+## After the first morning: "it won't let me play"
+- **Starting waited for fullscreen to answer.** Where it never does, the first frame stayed frozen. It no longer waits.
+- Failures were silent. A problem report, written in old-style JavaScript inside `index.html`, now shows them even
+  if the game itself cannot load. It stays on the device.
+- Phones that refuse fast graphics or the glow buffers now fall back instead of stopping.
+- `scripts/trouble.mjs` fakes each of these failures. The player's own failure has not been identified yet.
