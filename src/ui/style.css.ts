@@ -42,5 +42,5 @@ export const CSS_MENU = `
 .room button{width:100%;font-size:14px;text-align:left;border-radius:14px}
 .in-room .touch .stick{margin-left:0}
 .turn{display:none}
-@media (orientation:portrait) and (pointer:coarse){body:not(.in-room) .turn{display:block;position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#2a1540cc;padding:8px 16px;border-radius:20px;font-size:14px;z-index:3;white-space:nowrap}}
+@media (orientation:portrait) and (pointer:coarse){body:not(.in-room) .turn{display:block;position:fixed;left:12px;top:16px;pointer-events:none;background:#2a1540cc;padding:8px 16px;border-radius:20px;font-size:14px;z-index:3;white-space:nowrap}}
 `;
