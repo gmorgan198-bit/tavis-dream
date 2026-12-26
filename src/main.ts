@@ -28,7 +28,7 @@ const menu = new Menu(game, settings, {
   room: () => void switching('room'), restart: () => void game.restart(),
   visit: (i) => void (async () => { if (!room.el.hidden) await switching('dream'); game.visit(i); })(),
   quality: (q) => game.setQuality(q), sound: (on) => sound?.setOn(on), calm: (c) => { game.setCalm(c); },
-}, dreamLoop.recipes.map((r) => r.title));
+}, dreamLoop.route!.map((i) => ({ i, title: dreamLoop.recipes[i].title })));
 const name = document.createElement('div'); name.className = 'name'; name.setAttribute('aria-live', 'polite'); document.body.append(name);
 /** The dream's name drifts by as Tavi arrives. */
 game.onDream = (r) => { name.textContent = r.title; name.classList.remove('on'); void name.offsetWidth; name.classList.add('on'); };
@@ -73,7 +73,7 @@ if (!testing) {
     if (sound) {
       const p = game.player, w = game.world, r = w.loop.recipes[Math.max(0, game.recipeIndex)];
       sound.setDuck(menu.open ? 0.35 : 1);
-      sound.update(dt, r, { speed: p.speed, mode: p.mode, grounded: p.grounded, turn: p.turnRate, under: p.inLiquid, solid: p.inSolid, cloud: w.cloudAt(p.pos.y) });
+      sound.update(dt, r, { speed: p.speed, mode: p.mode, grounded: p.grounded, turn: p.turnRate, under: p.inLiquid, solid: p.inSolid, cloud: w.cloudOver(p.pos) });
     }
     game.draw();
   };

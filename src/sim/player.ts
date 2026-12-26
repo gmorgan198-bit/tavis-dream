@@ -14,7 +14,7 @@ export const noControls = (): Controls => ({ x: 0, y: 0, jump: false, dive: fals
 export type EventName =
   | 'jump' | 'flap' | 'land' | 'bounce' | 'dive' | 'enter' | 'breach' | 'grab' | 'release'
   | 'flip' | 'bloom' | 'glide' | 'curl' | 'wrap' | 'ski';
-export interface GameEvent { type: EventName; pos: Vector3; power: number; delta?: Vector3 }
+export interface GameEvent { type: EventName; pos: Vector3; power: number; delta?: Vector3; turn?: number }
 
 /** Every feel number lives here. Units are metres and seconds. */
 export const FEEL = {
@@ -71,7 +71,7 @@ export class Player {
   place(p: Vector3, v?: Vector3) {
     this.pos.copy(p); this.prev.copy(p);
     if (v) this.vel.copy(v); else this.vel.set(0, 0, 0);
-    this.set('air'); this.spin = 0; this.swing = null; this.inSolid = false; this.skiLatch = false;
+    this.set('air'); this.spin = 0; this.swing = null; this.inSolid = false; this.skiLatch = false; this.world.frame.on = false;
   }
 
   private emit(type: EventName, power = 1) { this.events.push({ type, pos: this.pos.clone(), power }); }
@@ -131,6 +131,9 @@ export class Player {
       case 'swim': this.swim(dt, c, camYaw, camPitch, pressTail); break;
     }
 
+    // Stepping into a star lane plucks Tavi off the ground.
+    if (w.frame.on && wind.always && wind.lift > 6 && this.grounded) { this.leaveIfGrounded(); this.set('air'); this.jumping = false; v.y = Math.max(v.y, 13); this.spin = Math.PI * 2; this.spinRate = 8; this.emit('release', 1.2); }
+
     if (wind.lift > 0 && this.mode !== 'swim' && this.mode !== 'swing') {
       const m = this.mode;
       if (wind.always) { v.y = damp(v.y, wind.lift, 1.6, dt); v.x = damp(v.x, wind.pullX, 1.1, dt); v.z = damp(v.z, wind.pullZ, 1.1, dt); }
@@ -142,6 +145,19 @@ export class Player {
     this.turnBody(dt);
     if (this.spin > 0) this.spin = Math.max(0, this.spin - this.spinRate * dt);
 
+    // Round worlds: turn the scene so the nearest ground stays below. On leaving, settle back into ordinary space.
+    if (w.planets.length) {
+      const round = w.isRound(w.dreamAt(p));
+      if (round && !w.frame.on) w.startFrame();
+      if (w.frame.on && round) w.align(p, v, dt, this.grounded);
+      else if (w.frame.on) {
+        const to = w.truth(p), was = v.clone(), f0 = new Vector3(Math.sin(this.heading), 0, Math.cos(this.heading)).applyQuaternion(w.frame.q), turn = wrapAngle(Math.atan2(f0.x, f0.z) - this.heading);
+        v.copy(was).applyQuaternion(w.frame.q); w.frame.on = false;
+        const d = to.sub(p); p.add(d); this.prev.copy(p); this.heading = wrapAngle(this.heading + turn);
+        this.events.push({ type: 'wrap', pos: p.clone(), power: 1, delta: d, turn });
+      }
+    }
+
     const wr = w.loop.wrap;
     if (wr && p.y > wr.above && p.z > wr.minZ && w.dreamAt(p) === wr.region) {
       const d = new Vector3(...wr.delta);
@@ -152,7 +168,7 @@ export class Player {
       p.add(d); this.prev.add(d);
       this.events.push({ type: 'wrap', pos: p.clone(), power: 1, delta: d });
     }
-    if (w.loop.floor !== undefined && p.y < w.loop.floor) {
+    if (w.loop.floor !== undefined && !w.frame.on && p.y < w.loop.floor) {
       const d = new Vector3(...w.loop.start).sub(p);
       p.add(d); this.prev.add(d); this.set('air'); this.inSolid = false;
       this.events.push({ type: 'wrap', pos: p.clone(), power: 1, delta: d });
@@ -423,7 +439,7 @@ export class Player {
     if (c.dive) t.y -= auto ? 0.9 : 0.7;
     if (this.inSolid && !auto) {
       this.world.normal(p, n, 0.4);
-      const deep = smooth(-6, -12, this.depth);
+      const far = this.world.hitMat?.deep ?? 12, deep = smooth(-far / 2, -far, this.depth);
       // Letting go of Dive steers Tavi out, and so does going too deep. There is no way to be trapped.
       if (!c.dive) t.addScaledVector(n, this.modeTime > 0.2 ? 0.95 : 0.2);
       if (deep > 0) { t.addScaledVector(n, -Math.min(t.dot(n), 0) * deep); t.addScaledVector(n, deep * 0.6); }

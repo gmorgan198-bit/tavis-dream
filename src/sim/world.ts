@@ -1,4 +1,5 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
+import { waveAt } from './waves';
 import type { DreamRecipe, Feature, Loop, SurfaceMaterial, V3 } from '../dreams/recipe';
 import { clamp, smooth } from '../core/math';
 import { ROCK_BOTTOM } from '../dreams/places';
@@ -11,12 +12,16 @@ export interface Collider {
 }
 export interface Updraught { p: V3; r: number; h: number; lift: number; always: boolean; dream: number }
 export interface Swing { p: Vector3; arm?: V3; dream: number }
+/** Where a small world pulls Tavi's feet. */
+export interface Planet { p: Vector3; r: number; axis?: Vector3; tube: number; dream: number; sea?: boolean }
+export interface Lane { a: Vector3; b: Vector3; dir: Vector3; len: number; r: number; speed: number; dream: number }
 export interface Liquid { p: V3; r: number; dream: number }
 /** Ground that Tavi has turned bouncy. */
 export interface Patch { p: Vector3; r: number; age: number; life: number }
 
 export const PATCH_RADIUS = 11;
 const E = 0.06;
+const _a = new Vector3(), _b = new Vector3(), _c = new Vector3(), _d = new Vector3(), _e = new Vector3(), _u = new Vector3(), _q = new Quaternion(), _r = new Quaternion();
 
 export class World {
   colliders: Collider[] = [];
@@ -24,6 +29,18 @@ export class World {
   swings: Swing[] = [];
   liquids: Liquid[] = [];
   patches: Patch[] = [];
+  planets: Planet[] = [];
+  lanes: Lane[] = [];
+  /** Clock for moving water. */
+  time = 0;
+  /**
+   * Round worlds. Movement always happens with up = +y, so instead of tipping Tavi over, the whole planet scene is
+   * turned beneath the feet. `q` and `o` take a point from that turned space to where it was built.
+   * Off, and costing nothing, in every flat dream.
+   */
+  frame = { on: false, q: new Quaternion(), o: new Vector3(), home: null as Planet | null, settling: false };
+  /** Other points to carry along when the scene turns, such as ripples. */
+  anchors: { x: number; y: number; z: number }[] = [];
   edges: { outside(x: number, z: number): number; top(x: number, z: number): number; floor: number; cx(x: number): number; cz(z: number): number }[] = [];
   /** Material of the surface found by the last `sample`. */
   hitMat!: SurfaceMaterial;
@@ -102,6 +119,36 @@ export class World {
         const o = f.R + f.w; push(helixSdf(f), [f.p[0] - o, f.p[1] - f.pitch * f.turns - 4, f.p[2] - o], [f.p[0] + o, f.p[1] + 10, f.p[2] + o]);
         break;
       }
+      case 'planet': {
+        const P: Planet = { p: new Vector3(...f.p), r: f.r, axis: f.ring && new Vector3(...f.ring).normalize(), tube: f.tube ?? 0, dream, sea: f.sea }, o = f.r + P.tube;
+        this.planets.push(P);
+        if (f.sea) this.liquids.push({ p: f.p, r: f.r, dream });
+        else push((x, y, z) => this.height(P, x, y, z), [f.p[0] - o, f.p[1] - o, f.p[2] - o], [f.p[0] + o, f.p[1] + o, f.p[2] + o]);
+        break;
+      }
+      case 'lane': {
+        const a = new Vector3(...f.a), b = new Vector3(...f.b), dir = b.clone().sub(a), len = dir.length();
+        this.lanes.push({ a, b, dir: dir.divideScalar(len), len, r: f.r, speed: f.speed, dream }); break;
+      }
+      case 'sea':
+        push((x, y, z) => Math.max((y - f.y - waveAt(x, z, this.time)) * 0.96, f.y - f.depth - y, Math.abs(x) - f.half, Math.abs(z) - f.half),
+          [-f.half, f.y - f.depth, -f.half], [f.half, f.y + 4, f.half]);
+        break;
+      case 'sprite': {
+        const c = f.cell, W = f.art[0].length, H = f.art.length, cs = Math.cos(f.yaw), sn = Math.sin(f.yaw), runs: [number, number, number, number][] = [];
+        f.art.forEach((row, j) => { for (let i = 0; i < W;) { if (row[i] === '.') { i++; continue; } let e = i; while (e < W && row[e] !== '.') e++; runs.push([((i + e) / 2 - W / 2) * c, (H - j - 0.5) * c, ((e - i) / 2) * c, c / 2]); i = e; } });
+        const R = Math.hypot(W / 2, 0.5) * c;
+        push((x, y, z) => {
+          x -= f.p[0]; y -= f.p[1]; z -= f.p[2]; const u = x * cs - z * sn, dz = Math.abs(x * sn + z * cs) - c / 2; let best = 1e9;
+          for (const r of runs) { const dx = Math.abs(u - r[0]) - r[2], dy = Math.abs(y - r[1]) - r[3], d = Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dy, dz), 0); if (d < best) best = d; }
+          return best;
+        }, [f.p[0] - R, f.p[1], f.p[2] - R], [f.p[0] + R, f.p[1] + H * c, f.p[2] + R]);
+        break;
+      }
+      case 'blossom': {
+        const [x, y, z] = f.p, h = f.r * 0.34;
+        push(blobSdf([{ t: 'ball', p: [x, y, z], r: [h, h * 0.62, h] }], 1), [x - h, y - h, z - h], [x + h, y + h, z + h]); break;
+      }
       case 'bubble':
         push((x, y, z) => Math.hypot(x - f.p[0], y - f.p[1], z - f.p[2]) - f.r,
           [f.p[0] - f.r, f.p[1] - f.r, f.p[2] - f.r], [f.p[0] + f.r, f.p[1] + f.r, f.p[2] + f.r]);
@@ -115,6 +162,57 @@ export class World {
 
   /** Signed distance to the nearest solid, capped at `max` for speed. Sets `hitMat`. */
   sample(x: number, y: number, z: number, max = 40): number {
+    if (!this.frame.on) return this.raw(x, y, z, max);
+    const v = this.truth(_a.set(x, y, z), _a); return this.raw(v.x, v.y, v.z, max);
+  }
+  /** From the space Tavi moves in to where the scene was built. The same thing outside round worlds. */
+  truth(p: Vector3, out = new Vector3()) { out.copy(p); return this.frame.on ? out.applyQuaternion(this.frame.q).add(this.frame.o) : out; }
+  /** The other way. */
+  local(p: Vector3, out = new Vector3()) { out.copy(p); return this.frame.on ? out.sub(this.frame.o).applyQuaternion(_q.copy(this.frame.q).conjugate()) : out; }
+  /** Distance above a planet's surface. */
+  private height(P: Planet, x: number, y: number, z: number) {
+    const dx = x - P.p.x, dy = y - P.p.y, dz = z - P.p.z;
+    if (!P.axis) return Math.hypot(dx, dy, dz) - P.r;
+    const h = dx * P.axis.x + dy * P.axis.y + dz * P.axis.z; return Math.hypot(Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - h * h)) - P.r, h) - P.tube;
+  }
+  nearestPlanet(t: Vector3): [Planet | null, number] {
+    let best: Planet | null = null, d = 1e9;
+    for (const P of this.planets) { const h = this.height(P, t.x, t.y, t.z); if (h < d) { d = h; best = P; } }
+    return [best, d];
+  }
+  /**
+   * Turns the scene about Tavi so that the nearest planet's ground is straight down. Velocity is carried round while
+   * changing planets, and left alone while running, which is what makes a lap of a planet feel like flat ground.
+   */
+  align(p: Vector3, v: Vector3, dt: number, grounded: boolean) {
+    const f = this.frame, t = this.truth(p, _b), [P, d] = this.nearestPlanet(t), home = P && d < 70 ? P : null;
+    if (home !== f.home) { f.home = home; f.settling = true; }
+    // Under water there is no telling which way is down, so the scene holds still until Tavi leaps out.
+    if (home?.sea && d < -1.5) { f.settling = true; return; }
+    if (!home) _u.set(0, 1, 0);
+    else {
+      _u.copy(t).sub(home.p);
+      if (home.axis) { const h = _u.dot(home.axis); _c.copy(_u).addScaledVector(home.axis, -h); if (_c.lengthSq() < 1e-6) _c.set(1, 0, 0); _u.addScaledVector(_c.setLength(home.r), -1); }
+      if (_u.lengthSq() < 1e-6) return; _u.normalize();
+    }
+    _u.applyQuaternion(_q.copy(f.q).conjugate());
+    const err = Math.acos(clamp(_u.y, -1, 1));
+    if (err < 0.04) f.settling = false;
+    if (err < 1e-5) return;
+    const turn = Math.min(err, Math.min(err * (grounded ? 30 : 5), f.settling ? 2.7 : 7) * dt);
+    _c.set(-_u.z, 0, _u.x); if (_c.lengthSq() < 1e-8) _c.set(1, 0, 0);
+    _r.setFromAxisAngle(_c.normalize(), turn);
+    for (const a of [...this.anchors, ...this.patches.map((q) => q.p)]) { _a.set(a.x, a.y, a.z).sub(p).applyQuaternion(_r).add(p); a.x = _a.x; a.y = _a.y; a.z = _a.z; }
+    if (f.settling && !grounded) v.applyQuaternion(_r);
+    _b.copy(t);
+    f.q.multiply(_r.conjugate()).normalize();
+    f.o.copy(_b).sub(_a.copy(p).applyQuaternion(f.q));
+  }
+  startFrame() { const f = this.frame; f.on = true; f.q.identity(); f.o.set(0, 0, 0); f.home = null; f.settling = false; }
+  isRound(dream: number) { return this.planets.some((q) => q.dream === dream); }
+
+  /** Distance in the space the scene was built in. */
+  raw(x: number, y: number, z: number, max = 40): number {
     let best = max;
     this.hit = null;
     for (const c of this.near(x, y, z)) {
@@ -158,6 +256,9 @@ export class World {
   }
 
   inLiquid(p: Vector3, dream = -1): boolean {
+    return this.wet(this.truth(p, _d), dream);
+  }
+  private wet(p: Vector3, dream: number) {
     for (const l of this.liquids) if ((dream < 0 || l.dream === dream) && (p.x - l.p[0]) ** 2 + (p.y - l.p[1]) ** 2 + (p.z - l.p[2]) ** 2 < l.r * l.r) return true;
     return false;
   }
@@ -166,6 +267,16 @@ export class World {
   lift(p: Vector3): { lift: number; always: boolean; pullX: number; pullZ: number } {
     const o = this._lift;
     o.lift = 0; o.always = false; o.pullX = o.pullZ = 0;
+    if (this.frame.on) {
+      const t = this.truth(p, _d);
+      for (const l of this.lanes) {
+        const s = _c.copy(t).sub(l.a).dot(l.dir); if (s < -3 || s > l.len) continue;
+        _u.copy(l.a).addScaledVector(l.dir, s).sub(t); if (_u.length() > l.r) continue;
+        _u.multiplyScalar(1.2).addScaledVector(l.dir, l.speed).applyQuaternion(_q.copy(this.frame.q).conjugate());
+        if (_u.y > 0) { o.lift = _u.y; o.always = true; o.pullX = _u.x; o.pullZ = _u.z; } return o;
+      }
+      return o;
+    }
     for (const u of this.updraughts) {
       const dx = p.x - u.p[0], dz = p.z - u.p[2], h = p.y - u.p[1];
       if (h < 0 || h > u.h) continue;
@@ -191,6 +302,7 @@ export class World {
   private _lift = { lift: 0, always: false, pullX: 0, pullZ: 0 };
 
   nearestSwing(p: Vector3, dir: Vector3, reach: number): Swing | null {
+    if (this.frame.on) return null;
     let best: Swing | null = null, score = reach * reach * 1.6;
     for (const s of this.swings) {
       const dx = s.p.x - p.x, dy = s.p.y - p.y, dz = s.p.z - p.z, d2 = dx * dx + dy * dy + dz * dz;
@@ -218,20 +330,23 @@ export class World {
     return b;
   }
   tick(dt: number) {
+    this.time += dt;
     for (const q of this.patches) q.age += dt;
     if (this.patches.length && this.patches[0].age > this.patches[0].life) this.patches.shift();
   }
 
   /** Which dream owns this point. */
   dreamAt(p: Vector3): number {
+    p = this.truth(p, _e);
     const rs = this.loop.recipes;
     for (let i = 0; i < rs.length; i++) if (p.y >= rs[i].band[0] && p.y < rs[i].band[1]) {
-      // Dream 1 and 2 share a boundary shaped like an eyeball, not a flat plane.
-      if (i + 1 < rs.length && this.inLiquid(p, i + 1)) return i + 1;
+      // The eye and the volcano share a boundary shaped like an eyeball, not a flat plane.
+      if (i === 0 && this.wet(p, 1)) return 1;
       return i;
     }
-    return p.y >= rs[0].band[1] ? 0 : rs.length - 1;
+    return p.y > 0 ? 0 : 2;
   }
+  cloudOver(p: Vector3) { return this.cloudAt(this.truth(p, _e).y); }
   cloudAt(y: number) {
     let c = 0;
     for (const b of this.loop.clouds) {

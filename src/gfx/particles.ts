@@ -4,7 +4,7 @@ import { rng } from '../core/math';
 import { U } from './env';
 import { COMMON } from './shaders';
 
-const SHAPES = { ember: 0, plankton: 1, shard: 2, dust: 3 };
+const SHAPES = { ember: 0, plankton: 1, shard: 2, dust: 3, pixel: 4, glyph: 5, petal: 6 };
 const QUAD = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
 
 /** Drifting motes that fill the space round the camera and stretch into streaks at speed. One draw call. */
@@ -19,7 +19,7 @@ void main(){
   float d=distance(p,cameraPosition);
   vec4 a=viewMatrix*vec4(p,1.), b=viewMatrix*vec4(p-uFlow*.028,1.);
   vec2 dir=a.xy-b.xy; float l=length(dir); dir=l>.001?dir/l:vec2(0.,1.);
-  float s=uSize*(.035+.06*seed.w*seed.w)*(uShape>1.5&&uShape<2.5?2.4:1.);
+  float s=uSize*(.035+.06*seed.w*seed.w)*(uShape>1.5&&uShape<2.5?2.4:uShape>5.5?2.6:uShape>4.5?3.4:1.);
   float spin=uShape>1.5&&uShape<2.5?uTime*(1.+3.*seed.w)+seed.w*9.:0.;
   vec2 q=position.xy; if(spin!=0.&&l<.25) { q=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*q; q.x*=abs(cos(spin*.7)); }
   vec2 off=dir*q.y*(s+l*.5)+vec2(-dir.y,dir.x)*q.x*s;
@@ -35,7 +35,11 @@ void main(){
   if(uShape<.5){ a=smoothstep(1.,.0,r); c*=1.15+.9*a+.4*sin(uTime*9.+vK*60.); a*=a; }
   else if(uShape<1.5){ float ring=smoothstep(.25,.0,abs(r-.72)); a=max(ring*.6,smoothstep(.4,.0,r))*step(r,1.); c*=1.1+.4*sin(uTime*2.+vK*50.); }
   else if(uShape<2.5){ a=step(vQ.y,1.-abs(vQ.x)*2.)*step(-.9,vQ.y)*.9; }
-  else a=smoothstep(1.,.2,r)*.6;
+  else if(uShape<3.5) a=smoothstep(1.,.2,r)*.6;
+  else if(uShape<4.5){ a=step(max(abs(vQ.x),abs(vQ.y)),.7)*step(.25,fract(uTime*.8+vK*9.)); c*=1.25; }
+  else if(uShape<5.5){ // Letters, three dots wide and five high.
+    float b[8]; b[0]=23533.; b[1]=31599.; b[2]=29347.; b[3]=31143.; b[4]=9367.; b[5]=23421.; b[6]=29351.; b[7]=9402.; vec2 g=floor(vec2(vQ.x+.6,vQ.y+1.)*2.5); if(g.x<0.||g.x>2.||g.y<0.||g.y>4.) discard; float bits=b[int(mod(vK*97.,8.))]; a=mod(floor(bits/exp2(g.x+g.y*3.)),2.); }
+  else { float an=atan(vQ.y,vQ.x); a=step(r,.55+.4*abs(cos(an*2.5))); c=mix(vec3(1.,.95,.6),c,smoothstep(.18,.3,r)); }
   if(a*vA<.01) discard; gl_FragColor=vec4(c,a*vA);
 }`;
 

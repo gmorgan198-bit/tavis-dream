@@ -2,8 +2,8 @@
 import { open } from './harness.mjs';
 const g = await open(); const { page } = g;
 await page.evaluate(() => document.body.classList.add('is-touch'));
-const seen = []; let shots = 0, T = 0, stalls = 0, clip = 0;
-for (let i = 0; i < 170; i++) {
+const programs = () => page.evaluate(() => window.tavi.renderer.info.programs.length); const p0 = await programs(); const seen = []; let shots = 0, T = 0, stalls = 0, clip = 0;
+for (let i = 0; i < 330; i++) {
   const r = await page.evaluate(() => {
     const g = window.tavi, p = g.player; let slow = 0, clip = 0;
     for (let k = 0; k < 90; k++) {
@@ -14,8 +14,8 @@ for (let i = 0; i < 170; i++) {
   });
   stalls += r.slow > 75 ? 1 : 0; clip += r.clip; T += 1.5;
   if (seen[seen.length - 1] !== r.d) seen.push(r.d);
-  if (i % 7 === 2 && shots < 23) await g.shot('play-' + String(shots++).padStart(2, '0'));
+  if (i % 10 === 2 && shots < 33) await g.shot('play-' + String(shots++).padStart(2, '0'));
 }
-const ok = !g.errors.length && !clip && !stalls && seen.join('').includes('0123401');
-console.log({ load: g.loadMs, dreams: seen.join(' '), simulated: T + 's', stalls, clip, errors: g.errors }, ok ? 'PASS' : 'FAIL');
+const ok = !g.errors.length && !clip && !stalls && seen.join('').includes('012567834012');
+console.log({ load: g.loadMs, shaders: `${p0} ready, ${await programs()} after`, dreams: seen.join(' '), simulated: T + 's', stalls, clip, errors: g.errors }, ok ? 'PASS' : 'FAIL');
 await g.browser.close(); process.exit(ok ? 0 : 1);

@@ -2,7 +2,7 @@
 export const COMMON = /* glsl */ `
 uniform float uTime, uFog, uCloud, uInside, uXray, uRippleAmp;
 uniform vec3 uSkyTop, uSkyMid, uSkyLow, uSun, uShadow, uLight, uInner, uAccent, uSunDir, uCloudCol, uTavi, uGround;
-uniform vec4 uStyle, uPatch[4], uRipple[4]; uniform vec2 uStyle2;
+uniform vec4 uStyle, uPatch[4], uRipple[4]; uniform vec2 uStyle2; uniform vec4 uStyle3; uniform mat3 uTurn;
 
 float hash1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float hash3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -25,7 +25,7 @@ vec3 fogged(vec3 c, vec3 wp){
   float x=dist*uFog; float f=1.-exp(-x*sqrt(x));
   f=max(f,(1.-exp(-dist*.075))*uCloud);
   vec3 far=mix(skyBase(d),uCloudCol+.05*d.y,uCloud);
-  float g=1.-exp(-dist*.034);
+  float g=1.-exp(-dist*.034*(1.-.55*uStyle3.x));
   far=mix(far,uInner*(1.+.35*d.y),uInside); f=mix(f,max(f,g),uInside);
   return mix(c,far,f);
 }
@@ -51,10 +51,10 @@ void window(vec3 wp){
 
 export const WORLD_VERT = /* glsl */ `
 attribute vec3 tint; attribute vec2 shade;
-varying vec3 vP, vN, vTint; varying vec2 vShade; varying float vPuff;
+varying vec3 vP, vN, vTint, vO, vNO; varying vec2 vShade; varying float vPuff;
 ${COMMON}
 void main(){
-  vec4 wp=modelMatrix*vec4(position,1.); vec3 n=normalize(mat3(modelMatrix)*normal);
+  vO=position; vNO=normal; vec4 wp=modelMatrix*vec4(position,1.); vec3 n=normalize(mat3(modelMatrix)*normal);
   float puff=0.;
   for(int i=0;i<4;i++){ vec4 q=uPatch[i]; float r=distance(wp.xyz,q.xyz); puff=max(puff,1.-smoothstep(q.w*.72,q.w+.01,r)); }
   float near=1.-smoothstep(0.,7.,distance(wp.xyz,uGround));
@@ -69,7 +69,7 @@ void main(){
 
 export const WORLD_FRAG = /* glsl */ `
 uniform vec3 uColor, uColor2; uniform float uGlow;
-varying vec3 vP, vN, vTint; varying vec2 vShade; varying float vPuff;
+varying vec3 vP, vN, vTint, vO, vNO; varying vec2 vShade; varying float vPuff;
 ${COMMON}${WINDOW}
 /** Bouncy-castle quilting. */
 vec3 quilt(vec3 p, vec3 n, out vec3 bend){
@@ -89,36 +89,36 @@ void main(){
   vec3 alb=mix(uColor,uColor2,.5); vec3 glow=vec3(0.);
   float spec=0.;
   #ifdef LOOK_plain
-    vec2 g=abs(fract((abs(n.y)>.6?vP.xz:abs(n.x)>.6?vP.zy:vP.xy)*.25)-.5);
+    vec2 g=abs(fract((abs(n.y)>.6?vO.xz:abs(n.x)>.6?vO.zy:vO.xy)*.25)-.5);
     float dots=smoothstep(.07,.05,length(g-.5));
-    alb=mix(uColor,uColor2,.25+.35*vnoise(vP*.12)+.3*dots);
+    alb=mix(uColor,uColor2,.25+.35*vnoise(vO*.12)+.3*dots);
   #endif
   #ifdef LOOK_quilt
-    { vec3 b; alb=mix(quilt(vP,n,b),mix(uColor,uColor2,.5),.35); n=normalize(n+b*.7); spec=.35; }
+    { vec3 b; alb=mix(quilt(vO,normalize(vNO),b),mix(uColor,uColor2,.5),.35); n=normalize(n+b*.7); spec=.35; }
   #endif
   #ifdef LOOK_rock
     // Ink-wash strata, bent like folded paper, with threads along the layers.
-    float w=vnoise(vP*.045)*6.+vnoise(vP*.16)*1.6; float y=vP.y*.16+w;
+    float w=vnoise(vO*.045)*6.+vnoise(vO*.16)*1.6; float y=vO.y*.16+w;
     float band=fract(y); float wash=smoothstep(0.,.75,band)*smoothstep(1.,.92,band);
-    alb=mix(uColor,uColor2,wash*(.55+.45*vnoise(vP*.4)));
+    alb=mix(uColor,uColor2,wash*(.55+.45*vnoise(vO*.4)));
     alb=mix(alb,uColor2*1.18,smoothstep(.55,.95,n.y)*.5);
     // Close-up detail: dry-brush speckle that fades with distance.
     float nearby=1.-smoothstep(6.,55.,distance(vP,cameraPosition));
-    float br=vnoise(vP*vec3(1.3,4.5,1.3)+w)*.6+vnoise(vP*5.5)*.4; alb*=1.+(br-.5)*.55*nearby;
-    alb=mix(alb,uColor2*1.25,smoothstep(.66,.74,vnoise(vP*2.2+9.))*.35*nearby);
-    float th=threads(y*4.+(n.y>.8?vnoise(vP*.35)*3.:0.),.13); alb=mix(alb,mix(uColor2,uSkyLow,.5),th*.42);
+    float br=vnoise(vO*vec3(1.3,4.5,1.3)+w)*.6+vnoise(vO*5.5)*.4; alb*=1.+(br-.5)*.55*nearby;
+    alb=mix(alb,uColor2*1.25,smoothstep(.66,.74,vnoise(vO*2.2+9.))*.35*nearby);
+    float th=threads(y*4.+(n.y>.8?vnoise(vO*.35)*3.:0.),.13); alb=mix(alb,mix(uColor2,uSkyLow,.5),th*.42);
     // Hot seams, brightest low in the crater, breathing slowly.
     if(uGlow>0.){
-      float q=abs(vnoise(vP*.11+3.)-.5)+abs(vnoise(vP*.31)-.5)*.35;
-      float seam=smoothstep(.055,.0,q)*(.55+.45*sin(uTime*.9+vP.x*.08+vP.z*.06));
-      float low=1.-smoothstep(4.,75.,vP.y)*.75;
+      float q=abs(vnoise(vO*.11+3.)-.5)+abs(vnoise(vO*.31)-.5)*.35;
+      float seam=smoothstep(.055,.0,q)*(.55+.45*sin(uTime*.9+vO.x*.08+vO.z*.06));
+      float low=1.-smoothstep(4.,75.,vO.y)*.75;
       glow+=(uAccent*1.1+vec3(.35,.18,.02)*smoothstep(.02,.0,q))*seam*uGlow*low;
     }
   #endif
   #ifdef LOOK_scales
-    float rr=length(vP.xz); float ang=atan(vP.z,vP.x);
-    vec2 sc=vec2(ang*max(rr,1.)*.22*(rr>60.?1.:1.8),vP.y*.6+rr*.6);
-    sc.x=ang*(rr>60.?96.:34.); if(rr>60.) sc.y=(atan(vP.y-72.-sin(ang*3.)*6.,rr-152.))*9.;
+    float rr=length(vO.xz); float ang=atan(vO.z,vO.x);
+    vec2 sc=vec2(ang*max(rr,1.)*.22*(rr>60.?1.:1.8),vO.y*.6+rr*.6);
+    sc.x=ang*(rr>60.?96.:34.); if(rr>60.) sc.y=(atan(vO.y-72.-sin(ang*3.)*6.,rr-152.))*9.;
     // Overlapping fish scales: each is a disc that covers the row behind it.
     float row=floor(sc.y); float sx=sc.x+mod(row,2.)*.5; vec2 f=vec2(fract(sx)-.5,fract(sc.y)*.35);
     float d=length(f); vec2 id=vec2(floor(sx),row);
@@ -133,63 +133,64 @@ void main(){
   #ifdef LOOK_crystal
     // Solid but not opaque: thin-film colour on the skin, and planes glinting deeper in.
     float nv0=max(dot(n,V),0.);
-    vec3 film=.5+.5*cos(6.283*(nv0*1.15+dot(vP,vec3(.021,.034,.017))+vec3(0.,.33,.62)));
-    alb=mix(mix(uColor,uColor2,.5+.5*sin(vP.y*.09+vP.x*.05)),film,.5);
-    vec3 q=vP-V*(1.6+1.4*nv0); vec3 cell=floor(q*.42+.35*sin(q.yzx*.31)); float fc=hash3(cell);
+    vec3 film=.5+.5*cos(6.283*(nv0*1.15+dot(vO,vec3(.021,.034,.017))+vec3(0.,.33,.62)));
+    alb=mix(mix(uColor,uColor2,.5+.5*sin(vO.y*.09+vO.x*.05)),film,.5);
+    vec3 q=vO-V*(1.6+1.4*nv0); vec3 cell=floor(q*.42+.35*sin(q.yzx*.31)); float fc=hash3(cell);
     alb=mix(alb,.5+.5*cos(6.283*(fc+nv0*.6+vec3(0.,.33,.67))),.32);
     glow+=(film*.5+vec3(.2,.5,.45))*pow(1.-nv0,2.5)*.75+uAccent*step(.86,fc)*pow(max(sin(nv0*14.+fc*40.+uTime*.6),0.),6.)*.55;
     glow+=alb*.38; spec=1.2;
   #endif
   #ifdef LOOK_retina
-    float vn=vnoise(vP*.09); float ve=abs(vnoise(vP*.055+vn*1.7)-.5)+.45*abs(vnoise(vP*.17+5.)-.5);
+    float vn=vnoise(vO*.09); float ve=abs(vnoise(vO*.055+vn*1.7)-.5)+.45*abs(vnoise(vO*.17+5.)-.5);
     float vein=smoothstep(.075,.0,ve); alb=mix(uColor,uColor2,smoothstep(.3,.75,vn))*(.8+.4*threads(vn*16.,.2));
-    float pulse=.5+.5*sin(uTime*1.4-length(vP-vec3(0.,-70.,0.))*.12+vP.y*.11);
-    glow+=mix(uAccent,vec3(1.,.45,.75),smoothstep(.35,.65,vnoise(vP*.03)))*vein*uGlow*(.35+.55*pulse);
+    float pulse=.5+.5*sin(uTime*1.4-length(vO-vec3(0.,-70.,0.))*.12+vO.y*.11);
+    glow+=mix(uAccent,vec3(1.,.45,.75),smoothstep(.35,.65,vnoise(vO*.03)))*vein*uGlow*(.35+.55*pulse);
   #endif
   #ifdef LOOK_shard
     // Cubist passage: planes slide through each other, each with its own tone and hatching.
-    alb=vec3(1.); vec3 sp=vP*.115; float tone=0.; float ink=0.;
+    alb=vec3(1.); vec3 sp=vO*.115; float tone=0.; float ink=0.;
     vec3 pl[4]; pl[0]=vec3(.81,.23,.54); pl[1]=vec3(-.58,.36,.73); pl[2]=vec3(.31,.88,-.36); pl[3]=vec3(.12,-.41,.9);
     for(int i=0;i<4;i++){ float fi=float(i); float u=dot(sp,pl[i])*(1.+.23*fi)+fi*3.7; float b=fract(u); float id=hash1(vec2(floor(u),fi));
       tone+=(id-.5)*(1.-b)*.34; float e=fwidth(u); ink=max(ink,(1.-smoothstep(e*.6,e*1.8,min(b,1.-b)))*step(.35,id)*smoothstep(.16,.03,e)); }
     alb*=1.+tone;
     float hz=1.-smoothstep(10.,70.,distance(vP,cameraPosition));
-    float hatchSide=step(.09,tone); vec3 hd=n.y>.7?vec3(.8,0.,.6):vec3(.5,.8,.3); float hu=dot(vP,hd)*2.6;
+    float hatchSide=step(.09,tone); vec3 hd=n.y>.7?vec3(.8,0.,.6):vec3(.5,.8,.3); float hu=dot(vO,hd)*2.6;
     alb*=1.-.16*hatchSide*hz*smoothstep(.55,.8,abs(fract(hu)-.5)*2.);
-    alb*=1.+(vnoise(vP*vec3(2.,6.,2.))-.5)*.16*hz;
+    alb*=1.+(vnoise(vO*vec3(2.,6.,2.))-.5)*.16*hz;
     alb=mix(alb,uShadow*.75,ink*.4);
   #endif
   #ifdef LOOK_moss
     // Night lawn: contour rings, and light that wakes round Tavi's feet.
-    float w=vnoise(vP*.05)*4.+vP.y*.36+(vP.x*.8+vP.z*.6)*.05+.25*vnoise(vP*.21); float lawn=smoothstep(.25,.75,n.y);
-    alb=mix(uColor*.8,mix(uColor,uColor2,smoothstep(.3,.8,vnoise(vP*.09+4.))),lawn);
+    float w=vnoise(vO*.05)*4.+vO.y*.36+(vO.x*.8+vO.z*.6)*.05+.25*vnoise(vO*.21); float lawn=smoothstep(.25,.75,n.y);
+    alb=mix(uColor*.8,mix(uColor,uColor2,smoothstep(.3,.8,vnoise(vO*.09+4.))),lawn);
     float rings=threads(w,.1); alb=mix(alb,uColor2*1.3,rings*.35);
-    float d=distance(vP,uGround), wake=exp(-d*.17), dots=step(.80,hash3(floor(vP*1.7)))*smoothstep(.5,.15,length(fract(vP*1.7)-.5));
-    glow+=uAccent*uGlow*(rings*(.10+.28*wake)+dots*lawn*(.10+1.1*wake)*(.6+.4*sin(uTime*2.+vP.x+vP.z)));
+    float d=distance(vP,uGround), wake=exp(-d*.17), dots=step(.80,hash3(floor(vO*1.7)))*smoothstep(.5,.15,length(fract(vO*1.7)-.5));
+    glow+=uAccent*uGlow*(rings*(.10+.28*wake)+dots*lawn*(.10+1.1*wake)*(.6+.4*sin(uTime*2.+vO.x+vO.z)));
   #endif
   #ifdef LOOK_cap
     // Mushroom skin above, lit gills beneath.
-    vec3 q=vP*.30; vec3 ci=floor(q), cf=fract(q)-.5; float ch=hash3(ci); float sd0=length(cf-.3*(fract(ch*vec3(7.,13.,29.))-.5));
+    vec3 q=vO*.30; vec3 ci=floor(q), cf=fract(q)-.5; float ch=hash3(ci); float sd0=length(cf-.3*(fract(ch*vec3(7.,13.,29.))-.5));
     float spot=step(.42,ch)*smoothstep(.40,.34,sd0)*smoothstep(-.05,.15,n.y); float gill=smoothstep(-.02,-.3,n.y), gs=.5+.5*sin(atan(n.z,n.x)*44.);
     alb=mix(mix(uColor*.72,uColor*1.1,smoothstep(.0,.9,n.y)),uColor2,spot); alb=mix(alb,uColor2*mix(.45,.9,gs),gill);
     glow+=vTint*(spot*(.45+.25*sin(uTime*1.3+ch*30.))+gill*(.25+.6*gs)+.35*pow(1.-max(dot(n,V),0.),3.))*uGlow; spec=.2;
   #endif
   #ifdef LOOK_frost
     // Icing with sprinkles on top, sponge and cream down the sides.
-    float top=smoothstep(.30,.42,n.y+.10*sin(vP.x*.9)*sin(vP.z*.8)); float lay=fract(vP.y*.16+.06*vnoise(vP*.5));
-    vec3 side=mix(uColor2,vec3(1.,.96,.9),smoothstep(.62,.68,lay)*smoothstep(.98,.92,lay)); side*=.92+.16*vnoise(vP*3.);
-    vec3 q=vP*.95; vec3 ci=floor(q), cf=fract(q)-.5; float ch=hash3(ci); float an=ch*40.; vec2 sq=mat2(cos(an),-sin(an),sin(an),cos(an))*cf.xz;
+    float top=smoothstep(.30,.42,n.y+.10*sin(vO.x*.9)*sin(vO.z*.8)); float lay=fract(vO.y*.16+.06*vnoise(vO*.5));
+    vec3 side=mix(uColor2,vec3(1.,.96,.9),smoothstep(.62,.68,lay)*smoothstep(.98,.92,lay)); side*=.92+.16*vnoise(vO*3.);
+    vec3 q=vO*.95; vec3 ci=floor(q), cf=fract(q)-.5; float ch=hash3(ci); float an=ch*40.; vec2 sq=mat2(cos(an),-sin(an),sin(an),cos(an))*cf.xz;
     float sp=step(.62,ch)*smoothstep(.10,.06,abs(sq.y))*smoothstep(.36,.32,abs(sq.x))*(1.-smoothstep(25.,75.,distance(vP,cameraPosition)));
-    vec3 ice=uColor*(.94+.1*vnoise(vP*.12)); ice=mix(ice,.6+.4*cos(6.283*(ch*9.+vec3(0.,.33,.67))),sp);
+    vec3 ice=uColor*(.94+.1*vnoise(vO*.12)); ice=mix(ice,.6+.4*cos(6.283*(ch*9.+vec3(0.,.33,.67))),sp);
     alb=mix(side,ice,top); spec=.08*top;
   #endif
   #ifdef LOOK_candy
-    float sw=fract((vP.x+vP.z)*.07+vP.y*.16); float edge=fwidth(sw)*1.5; float st=smoothstep(.5-edge,.5+edge,sw)*(1.-smoothstep(1.-edge,1.,sw));
+    float sw=fract((vO.x+vO.z)*.07+vO.y*.16); float edge=fwidth(sw)*1.5; float st=smoothstep(.5-edge,.5+edge,sw)*(1.-smoothstep(1.-edge,1.,sw));
     alb=mix(uColor,uColor2,st); spec=.5; glow+=alb*.10*pow(1.-max(dot(n,V),0.),2.);
   #endif
   #ifdef LOOK_rainbow
-    alb=vec3(1.); spec=.16; float run=fract(atan(vP.z,vP.x)*3.82-uTime*.55); glow+=vTint*.35*smoothstep(.75,1.,run)*smoothstep(.2,.7,n.y);
+    alb=vec3(1.); spec=.16; float run=fract(atan(vO.z,vO.x)*3.82-uTime*.55); glow+=vTint*.35*smoothstep(.75,1.,run)*smoothstep(.2,.7,n.y);
   #endif
+//LOOKS2
   alb*=vTint;
   #ifdef LOOK_crystal
     spec*=1.-.75*uStyle2.y; glow*=1.-.55*uStyle2.y; alb=mix(alb,alb*mix(uColor,uColor2,.5+.5*sin(vP.z*.12+vP.y*.1))*1.15,uStyle2.y*.8);
@@ -217,7 +218,7 @@ void main(){
     float ring=exp(-pow((rr-R)*1.1,2.))+.5*exp(-pow((rr-R*.6)*1.5,2.)); float fade=max(0.,1.-q.w/1.5);
     float k=ring*fade*fade*uRippleAmp;
     // Light on dark ground, a wash of colour on pale paper.
-    c=mix(c+(uAccent*.55+alb*.45)*k,mix(c,uAccent*.95,min(k*.6,.6)),max(uStyle.z,uStyle2.y)); }
+    c=mix(c+(uAccent*.55+alb*.45)*k,mix(c,uAccent*.95,min(k*.6,.6)),max(max(uStyle.z,uStyle2.y),max(uStyle3.y,max(uStyle3.w,.7*uStyle3.z)))); }
   // Light nets drifting over everything under the surface.
   if(uStyle.y>.01){ vec2 cq=vP.xz*.16+vP.y*.05; float ca=abs(sin(cq.x+uTime*.5+sin(cq.y*1.7+uTime*.35)*1.2)*sin(cq.y*1.2-uTime*.4+sin(cq.x*1.4)*1.3));
     c+=uSun*pow(1.-ca,9.)*.4*uStyle.y*smoothstep(-.3,.8,n.y)*vShade.y; }
@@ -238,8 +239,9 @@ export const SKY_VERT = /* glsl */ `
 varying vec3 vD;
 void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`;
 export const SKY_FRAG = /* glsl */ `
-varying vec3 vD;
+varying vec3 vD; uniform float uFancy;
 ${COMMON}
+//KALEIDO
 float threads0(float f){ float a=abs(fract(f)-.5)*2.; return smoothstep(.82,.98,a); }
 void main(){
   vec3 d=normalize(vD); vec3 c=skyBase(d);
@@ -290,7 +292,9 @@ void main(){
   }
   // Liquid: slow bands of light, and a bright ceiling.
   if(uStyle.y>.01){ float f=fbm(d*3.+vec3(0.,-uTime*.05,cameraPosition.y*.01)); c+=uStyle.y*(uAccent*.16*threads0(f*7.)*smoothstep(-.4,.6,d.y)+uSun*.35*pow(max(d.y,0.),5.)); }
-  c=mix(c,uCloudCol+.05*d.y,uCloud);
+//SKY2
+  // Between dreams the cloud itself turns into a kaleidoscope.
+  { vec3 cl=uCloudCol+.05*d.y; if(uCloud>.02){ vec3 D=uTurn*d; vec2 m=D.xz/(1.02+abs(D.y)); float hi=smoothstep(.30,.62,abs(D.y)); vec3 k=vec3(0.); if(hi>.0) k=kaleido(m*2.4,10.,uTime*1.1)*hi; if(hi<1.){ float az=atan(D.z,D.x)*.7957; k+=kaleido(vec2(fract(az)-.5,D.y*.62)*2.6,10.,uTime*1.1)*(1.-hi); } cl=mix(cl,mix(cl,k,.62),smoothstep(.93,1.,uCloud)*uFancy); } c=mix(c,cl,uCloud); }
   // Inside crystal, a slow kaleidoscope that slides as Tavi moves.
   vec3 inn=uInner*(1.+.35*d.y);
   if(uInside*uStyle.y>.01){
@@ -383,12 +387,12 @@ void main(){ vec3 V=normalize(cameraPosition-vP), n=normalize(vN); float nv=abs(
 
 /** Hanging drops of water, seen from outside and from within. */
 export const DROP_FRAG = /* glsl */ `
-varying vec3 vP, vN, vTint; varying vec2 vShade; varying float vPuff;
+varying vec3 vP, vN, vTint, vO, vNO; varying vec2 vShade; varying float vPuff;
 ${COMMON}
 void main(){ vec3 V=normalize(cameraPosition-vP), n=normalize(vN); float in0=gl_FrontFacing?0.:1.; if(in0>.5) n=-n;
   n=normalize(n+.10*vec3(sin(vP.y*.8+uTime*1.3),sin(vP.z*.7+uTime),sin(vP.x*.9-uTime*1.1))); float f=pow(1.-max(dot(n,V),0.),2.4);
   vec3 bent=skyBase(refract(-V,n,.75)); vec3 c=mix(bent,uAccent,.35)*1.05; c=mix(c,skyBase(reflect(-V,n))*1.4+.12,f*.8);
-  float net=abs(sin(vP.x*.45+uTime*.5+sin(vP.z*.6))*sin(vP.y*.5-uTime*.4+sin(vP.x*.5))); c+=uAccent*pow(1.-net,8.)*.55;
+  float net=abs(sin(vO.x*.45+uTime*.5+sin(vO.z*.6))*sin(vO.y*.5-uTime*.4+sin(vO.x*.5))); c+=uAccent*pow(1.-net,8.)*.55;
   c+=smoothstep(.965,.98,dot(n,normalize(V+uSunDir)))*(1.-in0)*1.2;
   gl_FragColor=vec4(fogged(c,vP),clamp(mix(.42+.55*f,.30,in0),0.,1.)*(1.-.8*uCloud)); }`;
 

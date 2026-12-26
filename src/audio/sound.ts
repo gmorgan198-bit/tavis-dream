@@ -100,6 +100,10 @@ export class Sound {
       // Music box: a small bright tine and a lower body.
       const hi = c.createOscillator(), hg = this.gain(0); hi.frequency.value = f * 4.02; hg.gain.setValueAtTime(v * 0.35, t); hg.gain.exponentialRampToValueAtTime(0.0004, t + 0.22); hi.connect(hg).connect(g); hi.start(t); hi.stop(t + 0.25);
       end = t + 1.6; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 1.1, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0004, end); o.connect(g);
+    } else if (kind === 'chip') {
+      // Old console: a square wave that skips up to its chord notes, too fast to hear as steps.
+      o.type = 'square'; end = t + 0.62; for (let i = 0; i < 12; i++) o.frequency.setValueAtTime(f * [1, 1.5, 2][i % 3], t + i * 0.045);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.42, t + 0.003); g.gain.setValueAtTime(v * 0.34, t + 0.09); g.gain.exponentialRampToValueAtTime(0.0004, end); o.connect(g);
     } else if (kind === 'pluck') {
       o.type = 'sawtooth'; const l = c.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = 2.5; l.frequency.setValueAtTime(Math.min(9000, f * 7), t); l.frequency.exponentialRampToValueAtTime(f * 1.1, t + 0.28);
       end = t + 1.1; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.85, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, end); o.connect(l).connect(g);

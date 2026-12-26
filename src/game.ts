@@ -1,4 +1,4 @@
-import { ColorManagement, Group, LinearSRGBColorSpace, CubeCamera, Material, Mesh, WebGLCubeRenderTarget, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { ColorManagement, Group, Matrix4, Quaternion, LinearSRGBColorSpace, CubeCamera, Material, Mesh, WebGLCubeRenderTarget, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { DreamRecipe, Loop } from './dreams/recipe';
 import { Governor } from './core/quality';
 import { Input } from './core/input';
@@ -15,6 +15,7 @@ import { trouble } from './ui/trouble';
 import { TouchControls } from './ui/touch';
 
 ColorManagement.enabled = false;
+const q0 = new Quaternion(), m0 = new Matrix4(), v0 = new Vector3();
 const STEP = 1 / 120;
 
 export class Game {
@@ -53,10 +54,10 @@ export class Game {
     const t = this.governor.tier;
     this.ratio = Math.min(t.ratio, Math.max(devicePixelRatio, t.ratio < 1 ? t.ratio : 1)); this.reflect = t.reflect;
     this.post.enabled = t.glow; this.post.setSamples(t.samples); this.fx.density(t.motes); this.resize();
-    if (t.glow && !this.post.works()) { trouble.note('Glow', 'not supported by this graphics chip, using Low quality'); this.setQuality('low'); }
+    if (t.glow && !this.post.works()) { this.post.able = false; trouble.note('Glow', 'not supported by this graphics chip, using Low quality'); this.setQuality('low'); }
   }
   onMenu = () => {}; tick = (_dt: number) => {}; private calm = false;
-  setCalm(c: boolean) { this.calm = c; if (this.follow) this.follow.motion = c ? 0 : 1; }
+  setCalm(c: boolean) { this.calm = c; if (this.follow) this.follow.motion = c ? 0 : 1; U.uFancy.value = c ? 0 : 1; }
   /** Drops Tavi into a dream, for the menu. */
   visit(i: number) { const r = this.world.loop.recipes[i]; this.player.place(new Vector3(...r.arrive)); this.follow.snap(this.player); this.tavi.reset(); blendEnv(r, 0, true); }
   onDream = (_r: DreamRecipe) => {};
@@ -69,7 +70,7 @@ export class Game {
   async load(loop: Loop, progress: (x: number) => void) {
     if (this.groups.length) { this.scene.remove(...this.groups); for (const g of this.groups) g.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); (m.material as Material)?.dispose?.(); }); }
     this.input.script = null; this.recipeIndex = -1; this.acc = 0;
-    this.world = new World(loop); this.player = new Player(this.world); this.follow = new FollowCamera(this.world); this.setCalm(this.calm);
+    this.world = new World(loop); this.world.anchors = U.uRipple.value; this.player = new Player(this.world); this.follow = new FollowCamera(this.world); this.setCalm(this.calm);
     const it = buildWorld(this.world);
     let t = performance.now();
     for (;;) {
@@ -78,6 +79,7 @@ export class Game {
       if (performance.now() - t > 24) { progress(r.value); await new Promise((f) => setTimeout(f)); t = performance.now(); }
     }
     this.scene.add(...this.groups);
+    this.post.warm(this.scene, this.camera);
     this.player.place(new Vector3(...loop.start)); this.follow.snap(this.player); this.tavi.reset();
     blendEnv(loop.recipes[0], 0, true);
   }
@@ -92,7 +94,7 @@ export class Game {
       this.acc -= STEP;
       p.gravityScale += (recipe.gravity - p.gravityScale) * 0.02;
       p.step(STEP, f, this.follow.yaw, this.follow.pitch); w.tick(STEP);
-      for (const e of p.events) { if (e.delta) { this.follow.shift(e.delta); this.tavi.shift(e.delta); this.fx.shift(e.delta); } this.effect(e, recipe); this.tavi.react(e.type, e.power); }
+      for (const e of p.events) { if (e.delta) { this.follow.shift(e.delta); this.tavi.shift(e.delta); this.fx.shift(e.delta); if (e.turn !== undefined) { this.follow.spin(p.pos, e.turn); this.tavi.reset(); } } this.effect(e, recipe); this.tavi.react(e.type, e.power); }
       p.events.length = 0;
     }
     this.at.lerpVectors(p.prev, p.pos, this.acc / STEP);
@@ -111,7 +113,7 @@ export class Game {
     for (const q of U.uRipple.value) if (q.w >= 0) q.w = q.w > 1.5 ? -1 : q.w + dt;
     U.uTime.value = this.time; U.uTavi.value.copy(this.at);
     const seen = p.inSolid || p.sinceSolid < 1 || p.inLiquid !== w.inLiquid(this.follow.pos);
-    easeU('uXray', seen ? 1 : 0, 6, dt); easeU('uInside', this.follow.inside ? 1 : 0, 7, dt); easeU('uCloud', w.cloudAt(this.follow.pos.y), 9, dt);
+    easeU('uXray', seen ? 1 : 0, 6, dt); easeU('uInside', this.follow.inside ? 1 : 0, 7, dt); easeU('uCloud', w.cloudOver(this.follow.pos), 9, dt);
     setInner(recipe.palette.inner, dt);
     for (let i = 0; i < 4; i++) {
       const q = w.patches[i], u = U.uPatch.value[i];
@@ -119,6 +121,11 @@ export class Game {
     }
     U.uGround.value.copy(this.at);
     if (p.nearSwing) hookU.uHook.value.copy(p.nearSwing.p); else hookU.uHook.value.set(0, -9999, 0);
+    U.uSea.value = w.time;
+    // On planets the whole scene is turned instead of Tavi, so the light and the stars must turn with it.
+    const F = w.frame; q0.copy(F.q).conjugate(); if (F.on) U.uSunDir.value.applyQuaternion(q0);
+    U.uTurn.value.setFromMatrix4(m0.makeRotationFromQuaternion(F.on ? F.q : q0.identity()));
+    this.groups.forEach((g, i) => { if (!w.isRound(i)) return; if (F.on) { g.quaternion.copy(F.q).conjugate(); g.position.copy(F.o).negate().applyQuaternion(g.quaternion); } else { g.quaternion.identity(); g.position.set(0, 0, 0); } });
     this.watch(dt);
     this.touch.hint(!!p.nearSwing);
   }
@@ -159,7 +166,7 @@ export class Game {
     const c = this.camera, f = this.follow;
     c.position.copy(f.pos); c.lookAt(f.look); c.fov = f.fov; c.updateProjectionMatrix();
     // Only the dreams that could be seen from here are drawn. Cloud and rock hide the change.
-    this.groups.forEach((g, i) => { const b = this.world.loop.recipes[i].band, y = c.position.y; g.visible = this.groups.length === 1 || (y > b[0] - 76 && y < b[1] + (i === 1 ? 190 : 76)); });
+    this.groups.forEach((g, i) => { const b = this.world.loop.recipes[i].band, y = this.world.truth(c.position, v0).y; g.visible = this.groups.length === 1 || U.uCloud.value < 0.93 && (y > b[0] - 76 && y < b[1] + (i === 1 ? 190 : 76)); });
     this.mirrorStep();
     this.post.render(this.scene, c);
   }

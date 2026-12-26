@@ -60,20 +60,20 @@ describe('the slope and the loop', () => {
   });
   it('a simple player goes all the way round, twice, with no visible cut', () => {
     const r = new Rig(dreamLoop); const visits: number[] = []; let cut = 0, clip = 0, slowest = 0, still = 0; const prev = r.p.pos.clone(); const lap: number[] = [];
-    while (lap.length < 2 && r.time < 700) {
+    while (lap.length < 2 && r.time < 1100) {
       r.go(0.1, guide(r.world, r.p, r.cam.yaw), (q) => {
-        const d = q.world.dreamAt(q.p.pos); if (visits[visits.length - 1] !== d) visits.push(d);
-        const step = q.p.pos.distanceTo(prev);
-        if (step > 50) { lap.push(q.time); if (q.world.cloudAt(prev.y) < 0.99 || q.world.cloudAt(q.p.pos.y) < 0.99) cut++; } else if (step > 1.5) cut++;
+        const d = q.world.dreamAt(q.p.pos), now = q.world.truth(q.p.pos); if (visits[visits.length - 1] !== d) visits.push(d);
+        const step = now.distanceTo(prev);
+        if (step > 50) { lap.push(q.time); if (q.world.cloudAt(prev.y) < 0.99 || q.world.cloudAt(now.y) < 0.99) cut++; } else if (step > 1.5) cut++;
         if (q.cam.inside && !q.p.inSolid && q.p.sinceSolid > 0.95) clip++;
         still = q.p.speed < 1 ? still + DT : 0; slowest = Math.max(slowest, still);
-        prev.copy(q.p.pos); return lap.length === 2;
+        prev.copy(now); return lap.length === 2;
       });
     }
     const at = `visits ${visits} laps ${lap.map((x) => x.toFixed())} at ${r.p.pos.toArray().map((x) => x.toFixed())} ${r.p.mode}`;
     console.log(at);
-    expect(lap.length, at).toBe(2); expect(cut).toBe(0); expect(clip).toBe(0); expect(slowest, 'longest standstill').toBeLessThan(3);
-  }, 60000);
+    expect(lap.length, at).toBe(2); expect(visits.join('')).toContain('0125678340'); expect(cut).toBe(0); expect(clip).toBe(0); expect(slowest, 'longest standstill').toBeLessThan(3);
+  }, 120000);
   it('bouncy castles throw Tavi up, and swings on the dip can be chained', () => {
     const r = new Rig(dreamLoop, [0, 0, 0]); const w = r.world, s = w.swings.filter((q) => q.p.z > 480 && q.p.z < 620).sort((a, b) => a.p.z - b.p.z);
     r.p.place(new Vector3(s[0].p.x, s[0].p.y - 5, s[0].p.z - 9), new Vector3(0, 2, 17)); r.p.heading = 0; r.cam.snap(r.p, 0);
@@ -100,6 +100,25 @@ describe('the garden and the spiral', () => {
   });
   it('steam lifts a gliding Tavi from the fields to cake height', () => {
     const r = new Rig(dreamLoop, [-59, 930, 81]); expect(r.go(45, { jump: true }, (q) => q.p.pos.y > 1300)).toBe(true);
+  });
+  it('the pixel sea can be run on, dived into, floated out of and swum right through', () => {
+    const r = new Rig(dreamLoop, [0, 2968, 0]); let low = 1e9, wet = 0; r.go(1.5); r.go(5, { y: 1 }, (q) => { low = Math.min(low, q.p.pos.y); if (q.p.inSolid) wet++; });
+    expect(wet).toBe(0); expect(low).toBeGreaterThan(2955);
+    r.p.place(new Vector3(0, 2972, 0)); expect(r.go(4, { dive: true }, (q) => q.p.inSolid && q.p.pos.y < 2945)).toBe(true);
+    expect(r.go(6, {}, (q) => !q.p.inSolid && q.p.pos.y > 2957)).toBe(true);
+    r.p.place(new Vector3(0, 2972, 0)); expect(r.go(14, { dive: true }, (q) => q.p.pos.y < 2900)).toBe(true);
+  });
+  it('flower hearts and library puffs bounce', () => {
+    for (const [d, y] of [[8, 14], [6, 12]]) {
+      const r = new Rig(dreamLoop), c = r.world.colliders.filter((q) => q.dream === d && q.mat.bounce === 1 && q.max[0] - q.min[0] > 7)[3];
+      r.p.place(new Vector3((c.min[0] + c.max[0]) / 2, c.max[1] + y, (c.min[2] + c.max[2]) / 2)); r.go(4); expect(r.saw('bounce'), `dream ${d}`).toBe(true);
+    }
+  });
+  it('small moons can be hopped between with a plain jump', () => {
+    const r = new Rig(dreamLoop, [-31, 4452, -14]); r.go(1.5); const w = r.world, near = () => w.planets.indexOf(w.nearestPlanet(w.truth(r.p.pos))[0]!), from = near(), to = new Vector3();
+    r.go(14, {}, undefined); let hop = false;
+    for (let i = 0; i < 140 && !hop; i++) { w.local(new Vector3(-49, 4452, -29), to); const a = Math.atan2(to.x - r.p.pos.x, to.z - r.p.pos.z) - r.cam.yaw; r.go(0.1, { x: -Math.sin(a), y: Math.cos(a), jump: i % 14 > 2 && i % 14 < 9 }); hop = near() !== from && r.p.grounded; }
+    expect(from).toBe(7); expect(hop).toBe(true);
   });
   it('every place the menu offers is open air inside its own dream', () => {
     const w = new World(dreamLoop); dreamLoop.recipes.forEach((q, i) => { const p = new Vector3(...q.arrive); expect(w.dreamAt(p)).toBe(i === 1 ? 0 : i); expect(w.sampleV(p)).toBeGreaterThan(2); });

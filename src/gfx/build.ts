@@ -6,18 +6,20 @@ import type { Collider, World } from '../sim/world';
 import { basis, helixFloor, helixY, isleUnder, SLIDE_THICK, terrainHeight } from '../sim/sdf';
 import { meshSdf } from './mesher';
 import { U } from './env';
+import { BLOSSOM_FRAG, BLOSSOM_VERT, FLOCK_FRAG, FLOCK_VERT, FOOT_FRAG, FOOT_VERT, KALEIDO, LANE_FRAG, LOOKS2, SEA_FRAG, SEA_VERT, SKY2, WHEEL_FRAG, WHEEL_VERT } from './shaders2';
+import { creature } from './creatures';
 import { BUBBLE_FRAG, DROP_FRAG, JELLY_FRAG, JELLY_VERT, FROND_FRAG, FROND_VERT, RAY_FRAG, RAY_VERT, EYE_FRAG, EYE_VERT, HOOK_FRAG, HOOK_VERT, WIND_FRAG, WIND_VERT, SKY_FRAG, SKY_VERT, WORLD_FRAG, WORLD_VERT } from './shaders';
 
 export function surfaceMaterial(m: SurfaceMaterial): ShaderMaterial {
   return new ShaderMaterial({
-    vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG, side: DoubleSide,
+    vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG.replace('//LOOKS2', LOOKS2), side: DoubleSide,
     defines: { [`LOOK_${m.look}`]: 1 },
     uniforms: { ...U, uColor: { value: new Color(m.color) }, uColor2: { value: new Color(m.color2) }, uGlow: { value: m.glow ?? 0 } },
   });
 }
 
 export function makeSky() {
-  const m = new Mesh(new IcosahedronGeometry(1, 5), new ShaderMaterial({ vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, uniforms: U, depthWrite: false, side: DoubleSide }));
+  const m = new Mesh(new IcosahedronGeometry(1, 5), new ShaderMaterial({ vertexShader: SKY_VERT, fragmentShader: SKY_FRAG.replace('//KALEIDO', KALEIDO).replace('//SKY2', SKY2), uniforms: U, depthWrite: false, side: DoubleSide }));
   m.frustumCulled = false; m.renderOrder = 10; m.material.depthFunc = 3;
   return m;
 }
@@ -37,9 +39,76 @@ export function geometryFor(c: Collider): BufferGeometry | null {
   if (f.kind === 'box') { const g = new BoxGeometry(...f.size); g.rotateX(0); return orient(g, f.p, f.rot); }
   if (f.kind === 'tube') return tube(f);
   if (f.kind === 'slide') return slide(f);
+  if (f.kind === 'planet') {
+    const g = f.ring ? new TorusGeometry(f.r, f.tube, 28, 84) : new IcosahedronGeometry(f.r, Math.min(22, Math.round(8 + f.r * 0.45)));
+    if (f.ring) { const m = new Mesh(g); m.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...f.ring).normalize()); m.updateMatrix(); g.applyMatrix4(m.matrix); }
+    g.deleteAttribute('uv'); g.translate(...f.p); return g;
+  }
+  if (f.kind === 'blossom') { const h = f.r * 0.34, g = new SphereGeometry(h, 26, 16); g.scale(1, 0.62, 1); g.computeVertexNormals(); g.translate(...f.p); return g; }
+  if (f.kind === 'sprite') return sprite(f);
   if (f.kind === 'bubble') { const g = new SphereGeometry(f.r, 28, 18); g.translate(...f.p); return g; }
   if (f.kind === 'crystal') return crystal(f.p, f.axis, f.r, f.len);
   return null;
+}
+
+/** Cubes merged into one mesh, skipping faces between neighbours. */
+function sprite(f: Extract<Feature, { kind: 'sprite' }>) {
+  const W = f.art[0].length, H = f.art.length, c = f.cell, P: number[] = [], C: number[] = [], col = new Color(), at = (i: number, j: number) => f.art[j]?.[i] ?? '.';
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const k = at(i, j); if (k === '.') continue; col.set(f.colors[k] ?? '#ffffff');
+    const x0 = (i - W / 2) * c, x1 = x0 + c, y1 = (H - j) * c, y0 = y1 - c, z = c / 2;
+    const q = (...v: number[][]) => { for (const n of [0, 1, 2, 0, 2, 3]) { P.push(...v[n]); C.push(col.r, col.g, col.b); } };
+    q([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]); q([x1, y0, -z], [x0, y0, -z], [x0, y1, -z], [x1, y1, -z]);
+    if (at(i + 1, j) === '.') q([x1, y0, z], [x1, y0, -z], [x1, y1, -z], [x1, y1, z]); if (at(i - 1, j) === '.') q([x0, y0, -z], [x0, y0, z], [x0, y1, z], [x0, y1, -z]);
+    if (at(i, j - 1) === '.') q([x0, y1, z], [x1, y1, z], [x1, y1, -z], [x0, y1, -z]); if (at(i, j + 1) === '.') q([x0, y0, -z], [x1, y0, -z], [x1, y0, z], [x0, y0, z]);
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(C), 3));
+  g.rotateY(f.yaw); g.translate(...f.p); g.computeVertexNormals(); return g;
+}
+/** Every block of the sea owns a flat top and two side walls down to its neighbours. */
+function seaMesh(f: Extract<Feature, { kind: 'sea' }>, m: SurfaceMaterial) {
+  const S = 4, n = Math.floor(f.half / S), P: number[] = [], N: number[] = [], C: number[] = [], K: number[] = [], idx: number[] = [];
+  const quad = (v: number[][], nn: V3, k: number) => { const b = P.length / 3; for (const [x, y, z, cx, cz] of v) { P.push(x, y, z); C.push(cx, cz); N.push(...nn); K.push(k); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) {
+    const x = i * S, z = j * S, X = x + S, Z = z + S, a = x + S / 2, b = z + S / 2, y = f.y;
+    quad([[x, y, z, a, b], [x, y, Z, a, b], [X, y, Z, a, b], [X, y, z, a, b]], [0, 1, 0], 0);
+    if (i < n - 1) quad([[X, y, z, a, b], [X, y, Z, a, b], [X, y, Z, a + S, b], [X, y, z, a + S, b]], [1, 0, 0], 1);
+    if (j < n - 1) quad([[x, y, Z, a, b], [X, y, Z, a, b], [X, y, Z, a, b + S], [x, y, Z, a, b + S]], [0, 0, 1], 1);
+  }
+  const h = n * S, y0 = f.y - f.depth, y1 = f.y - 2.6;
+  quad([[-h, y0, -h, 0, 0], [h, y0, -h, 0, 0], [h, y0, h, 0, 0], [-h, y0, h, 0, 0]], [0, -1, 0], 2);
+  for (const s of [-1, 1]) { quad([[s * h, y0, -h, 0, 0], [s * h, y0, h, 0, 0], [s * h, y1, h, 0, 0], [s * h, y1, -h, 0, 0]], [s, 0, 0], 2); quad([[-h, y0, s * h, 0, 0], [h, y0, s * h, 0, 0], [h, y1, s * h, 0, 0], [-h, y1, s * h, 0, 0]], [0, 0, s], 2); }
+  const g = new BufferGeometry(), set = (k: string, a: number[], s: number) => g.setAttribute(k, new BufferAttribute(new Float32Array(a), s)); set('position', P, 3); set('normal', N, 3); set('cell', C, 2); set('kind', K, 1); g.setIndex(idx);
+  const mesh = new Mesh(g, new ShaderMaterial({ vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, uniforms: { ...U, uColor: { value: new Color(m.color) }, uColor2: { value: new Color(m.color2) } }, side: DoubleSide })); mesh.frustumCulled = false; return mesh;
+}
+/** Many copies of one small shape, each with its own path. */
+function flock(f: Extract<Feature, { kind: 'flock' }>) {
+  const rnd = rng(f.count * 7 + f.size * 13), base = creature(f.shape), n = base.position.length / 3, P = new Float32Array(n * 3 * f.count), H = new Float32Array(n * 4 * f.count), W = new Float32Array(n * 4 * f.count), T = new Float32Array(n * 3 * f.count), F = new Float32Array(n * f.count), c = new Color(), hsl = { h: 0, s: 0, l: 0 };
+  for (let i = 0; i < f.count; i++) {
+    const s = (i * 0.618034 + 0.13) % 1, R = f.move === 'leap' ? f.spread : f.spread * (0.25 + 0.75 * rnd()), y = f.p[1] + rnd() * f.rise, sz = f.size * (0.7 + rnd() * 0.7), hue = rnd();
+    for (let k = 0; k < n; k++) {
+      const v = i * n + k; P.set(base.position.slice(k * 3, k * 3 + 3), v * 3); H.set([f.p[0], y, f.p[2], 0], v * 4); W.set([s, R, sz, f.move === 'leap' ? 1 : 0], v * 4); F[v] = base.wing[k];
+      c.setRGB(base.tint[k * 3], base.tint[k * 3 + 1], base.tint[k * 3 + 2]); if (f.shape !== 'dolphin') { c.getHSL(hsl); if (hsl.s > 0.25) c.setHSL((hsl.h + hue) % 1, hsl.s, hsl.l); } c.toArray(T, v * 3);
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(P, 3)); g.computeVertexNormals(); g.setAttribute('home', new BufferAttribute(H, 4)); g.setAttribute('way', new BufferAttribute(W, 4)); g.setAttribute('tint', new BufferAttribute(T, 3)); g.setAttribute('wing', new BufferAttribute(F, 1));
+  const m = new Mesh(g, new ShaderMaterial({ vertexShader: FLOCK_VERT, fragmentShader: FLOCK_FRAG, uniforms: U, side: DoubleSide })); m.frustumCulled = false; return m;
+}
+function petals(fs: Extract<Feature, { kind: 'blossom' }>[]) {
+  const P: number[] = [], H: number[] = [], Q: number[] = [], T: number[] = [], T2: number[] = [], idx: number[] = [], a = new Color(), b = new Color(), rows = 7;
+  for (const f of fs) for (let ring = 0; ring < 2; ring++) for (let i = 0; i < f.petals; i++) {
+    a.set(ring ? f.color2 : f.color); b.set(ring ? f.color : f.color2); const base = P.length / 3, ang = ((i + ring * 0.5) / f.petals) * Math.PI * 2;
+    for (let k = 0; k <= rows; k++) for (const x of [-1, 0, 1]) { P.push(x, k / rows, 0); H.push(...f.p, f.r); Q.push(ang, ring, (f.p[0] * 0.13 + f.p[2] * 0.07) % 1, 0); T.push(a.r, a.g, a.b); T2.push(b.r, b.g, b.b); }
+    for (let k = 0; k < rows; k++) for (let x = 0; x < 2; x++) { const o = base + k * 3 + x; idx.push(o, o + 3, o + 1, o + 1, o + 3, o + 4); }
+  }
+  const g = new BufferGeometry(), set = (k: string, v: number[], s: number) => g.setAttribute(k, new BufferAttribute(new Float32Array(v), s)); set('position', P, 3); set('home', H, 4); set('pet', Q, 4); set('tint', T, 3); set('tint2', T2, 3); g.setIndex(idx);
+  const m = new Mesh(g, new ShaderMaterial({ vertexShader: BLOSSOM_VERT, fragmentShader: BLOSSOM_FRAG, uniforms: U, side: DoubleSide })); m.frustumCulled = false; return m;
+}
+function wheels(f: Extract<Feature, { kind: 'wheels' }>) {
+  const rnd = rng(19), P: number[] = [], H: number[] = [], F: number[] = [], idx: number[] = [];
+  for (let i = 0; i < f.count; i++) { const a = i * 2.39996, r = f.spread * (0.55 + 0.45 * rnd()), b = i * 4, h = [f.p[0] + Math.cos(a) * r, f.p[1] + rnd() * f.rise, f.p[2] + Math.sin(a) * r, f.size * (0.5 + rnd())]; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, y, 0); H.push(...h); F.push(Math.PI / 2 - a, (i * 0.618) % 1); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const g = new BufferGeometry(), set = (k: string, v: number[], s: number) => g.setAttribute(k, new BufferAttribute(new Float32Array(v), s)); set('position', P, 3); set('home', H, 4); set('face', F, 2); g.setIndex(idx);
+  const m = new Mesh(g, new ShaderMaterial({ vertexShader: WHEEL_VERT, fragmentShader: WHEEL_FRAG, uniforms: U, side: DoubleSide, transparent: true, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 16; return m;
 }
 
 function orient(g: BufferGeometry, p: V3, rot: V3) {
@@ -222,8 +291,9 @@ export function* buildWorld(world: World): Generator<number, Group[]> {
   for (const c of world.colliders) {
     const g = geometryFor(c);
     if (g) {
-      if (c.mat.palette) facetTint(g, c.mat.palette); else if (!g.attributes.tint) setTint(g, c.feature.kind === 'box' || c.feature.kind === 'blob' ? c.feature.color : undefined);
-      bakeShade(g, world, new Vector3(...world.loop.recipes[c.dream].sunDir).normalize());
+      if (c.mat.palette) facetTint(g, c.mat.palette); else if (!g.attributes.tint) setTint(g, c.feature.kind === 'box' || c.feature.kind === 'blob' || c.feature.kind === 'planet' ? c.feature.color : undefined);
+      if (c.feature.kind === 'sprite') g.setAttribute('shade', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2));
+      else bakeShade(g, world, new Vector3(...world.loop.recipes[c.dream].sunDir).normalize());
       const b = batches.get(c.mat) ?? { gs: [], dream: c.dream };
       b.gs.push(g); batches.set(c.mat, b);
     }
@@ -265,10 +335,20 @@ function decorate(world: World, dream: number, group: Group) {
     if (f.kind === 'fronds') group.add(fronds(f, world));
     if (f.kind === 'sprouts') group.add(sprouts(f));
     if (f.kind === 'jellies') group.add(jellies(f));
+    if (f.kind === 'flock') group.add(flock(f));
+    if (f.kind === 'wheels') group.add(wheels(f));
+    if (f.kind === 'sea') group.add(seaMesh(f, world.loop.recipes[dream].materials[f.mat]));
     if (f.kind === 'tube') {
       const gs = spines(f).map((g) => { setTint(g, '#ffd9a0'); g.setAttribute('shade', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2)); return g; });
       group.add(new Mesh(merge(gs), surfaceMaterial({ look: 'plain', color: '#ffb277', color2: '#c94f78', slick: 0, bounce: 0, swim: 'dive' })));
     }
+  }
+  const buds = fs.filter((f) => f.kind === 'blossom'); if (buds.length) group.add(petals(buds));
+  const lanes = world.lanes.filter((q) => q.dream === dream), stars = lanes.length ? windRibbons() : null, foot = lanes.length ? new TorusGeometry(4.6, 0.22, 8, 60).rotateX(Math.PI / 2).translate(0, 2.2, 0) : null;
+  for (const l of lanes) {
+    const f = new Mesh(foot!, new ShaderMaterial({ vertexShader: FOOT_VERT, fragmentShader: FOOT_FRAG, uniforms: U })); f.position.copy(l.a); f.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), l.dir); group.add(f);
+    const m = new Mesh(stars!, new ShaderMaterial({ vertexShader: WIND_VERT, fragmentShader: LANE_FRAG, uniforms: U, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+    m.position.copy(l.a); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), l.dir); m.scale.set(l.r, l.len, l.r); m.renderOrder = 20; m.frustumCulled = false; group.add(m);
   }
   const drops = world.liquids.filter((l) => l.dream === dream && world.loop.recipes[dream].style !== 'liquid');
   if (drops.length) {

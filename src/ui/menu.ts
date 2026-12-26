@@ -27,11 +27,11 @@ export function titleScreen() {
 
 export class Menu {
   hud = document.createElement('div'); el = document.createElement('div');
-  constructor(g: Game, public s: Settings, h: MenuHooks, dreams: string[]) {
+  constructor(g: Game, public s: Settings, h: MenuHooks, dreams: { i: number; title: string }[]) {
     this.hud.className = 'hud'; this.hud.innerHTML = '<button aria-label="Menu">Menu</button>';
     this.el.className = 'panel menu'; this.el.hidden = true;
     this.el.innerHTML = `<div class="row head"><h2>Paused</h2><button data-a="close">Keep dreaming</button></div>
-<div class="row dreams"><b>Go to</b>${dreams.map((d, i) => `<button data-d="${i}">${d}</button>`).join('')}</div>
+<div class="row dreams"><b>Go to</b>${dreams.map((d) => `<button data-d="${d.i}">${d.title}</button>`).join('')}</div>
 <div class="row"><b>Quality</b><button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
 <div class="row"><b>Sound</b><button data-s="1">On</button><button data-s="0">Off</button></div>
 <div class="row"><b>Camera</b><button data-c="0">Lively</button><button data-c="1">Calm</button></div>

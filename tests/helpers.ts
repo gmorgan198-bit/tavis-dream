@@ -20,7 +20,7 @@ export class Rig {
       this.p.gravityScale = this.world.loop.recipes[this.world.dreamAt(this.p.pos)].gravity;
       this.p.step(DT, ctl, this.cam.yaw, this.cam.pitch);
       this.world.tick(DT);
-      for (const e of this.p.events) { this.log.push(e); if (e.delta) this.cam.shift(e.delta); }
+      for (const e of this.p.events) { this.log.push(e); if (e.delta) { this.cam.shift(e.delta); if (e.turn !== undefined) this.cam.spin(this.p.pos, e.turn); } }
       this.p.events.length = 0;
       this.cam.update(DT, this.p, 0, 0, this.p.pos);
       this.modes.add(this.p.mode); this.time += DT;

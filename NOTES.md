@@ -93,3 +93,20 @@ Choices made without asking, newest stage last.
 - New building blocks for later dreams: floating isles, slides, hanging water, small plants, jellyfish, five surfaces.
 - The menu can jump to any dream, and each dream's name drifts by on arrival.
 - `src/sim/guide.ts` knows the way round. Tests and the browser play-through share it.
+
+## Four more dreams and the big effects: Pocket Planets, Cloud Library, Neon Pixel Ocean, Kaleido Blossom
+- **No movement number changed** here either.
+- **Running round planets.** Movement and camera still believe "up" is up. The planet scene is turned underneath Tavi
+  instead (`World.align`), so a planet handles exactly like flat ground. The sky and sun turn with it. Outside that dream
+  this is switched off and costs nothing.
+- Star lanes are the same wind that carries Tavi elsewhere, pointed from planet to planet. A ring marks where to step in.
+- Inside the water planet the scene holds still, because "down" flips at the centre. It settles once Tavi leaps out.
+- **The ocean** is solid ground that moves: run on top, hold Dive to go under, let go to float up. The same wave formula
+  drives the physics and the picture. "Odeon ocean" in the request was read as "neon ocean".
+- **Pixel look** is a last step over the whole picture: big square pixels, few colours, ordered dither, faint scan lines.
+  All pixel pictures are original, typed as rows of letters in the recipe.
+- **Kaleidoscope** in three places: the clouds between dreams, glass wheels in the Blossom sky, and mirrored screen edges
+  there. The middle of the picture stays true, so steering is never affected. Calm camera switches the folding off.
+- On Low quality these two effects run as one cheap pass with no glow. If a chip cannot draw off-screen, they are skipped.
+- Dream shapes are hidden inside thick cloud, so nothing shows as a flat outline against the kaleidoscope.
+- Shaders are now prepared while loading, so meeting a new dream should not hitch.

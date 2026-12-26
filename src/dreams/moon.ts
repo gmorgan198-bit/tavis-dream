@@ -25,7 +25,7 @@ export const moonmilk: DreamRecipe = {
   id: 'moonmilk', title: 'Moonmilk Garden', style: 'night', arrive: [70, 1800, -70],
   palette: { skyTop: '#130f3d', skyMid: '#3a2a7a', skyLow: '#1d5a7c', sun: '#cfd6ff', shadow: '#3b3a8c', light: '#c9d4ff', inner: '#4be0c8', accent: '#52f2d0' },
   tavi: { a: '#c8ff6b', b: '#ff7ad9', belly: '#fdffe6', glow: '#8ffcff' },
-  sunDir: [-0.6, 0.27, 0.75], fog: 0.0027, gravity: 0.55, band: [1460, 9000],
+  sunDir: [-0.6, 0.27, 0.75], fog: 0.0027, gravity: 0.55, band: [1460, 2060],
   materials: {
     lawn: { look: 'moss', color: '#2b3f8a', color2: '#3f9a94', slick: 0.35, bounce: 0, swim: 'dive', glow: 1 },
     stalk: { look: 'cap', color: '#cdbcf0', color2: '#efe4ff', slick: 0.2, bounce: 0, swim: 'dive', glow: 0.18 },

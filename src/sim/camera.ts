@@ -3,6 +3,7 @@ import { clamp, damp, lerp, smooth, wrapAngle } from '../core/math';
 import type { Player } from './player';
 import type { World } from './world';
 
+const UP = new Vector3(0, 1, 0);
 const dir = new Vector3(), n = new Vector3(), want = new Vector3(), lead = new Vector3();
 export const CAMERA_MARGIN = 0.4;
 
@@ -28,6 +29,8 @@ export class FollowCamera {
     this.yaw = yaw; this.focus.copy(p.pos); this.focus.y += 0.55; this.clear = this.dist = 7; this.pitch = 0.25; this.idle = 9;
     this.update(1 / 60, p, 0, 0, p.pos);
   }
+  /** Turns the whole view about a point, for when the scene itself is turned. */
+  spin(about: Vector3, a: number) { this.yaw = wrapAngle(this.yaw + a); for (const v of [this.pos, this.look, this.focus]) v.sub(about).applyAxisAngle(UP, a).add(about); }
   shift(d: Vector3) { this.pos.add(d); this.look.add(d); this.focus.add(d); }
 
   update(dt: number, p: Player, lookX: number, lookY: number, at: Vector3) {
