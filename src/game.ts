@@ -57,6 +57,9 @@ export class Game {
   }
   onMenu = () => {}; tick = (_dt: number) => {}; private calm = false;
   setCalm(c: boolean) { this.calm = c; if (this.follow) this.follow.motion = c ? 0 : 1; }
+  /** Drops Tavi into a dream, for the menu. */
+  visit(i: number) { const r = this.world.loop.recipes[i]; this.player.place(new Vector3(...r.arrive)); this.follow.snap(this.player); this.tavi.reset(); blendEnv(r, 0, true); }
+  onDream = (_r: DreamRecipe) => {};
   restart() { this.player.place(new Vector3(...this.world.loop.start)); this.follow.snap(this.player); this.tavi.reset(); }
   resize() {
     this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(innerWidth, innerHeight, false);
@@ -96,7 +99,7 @@ export class Game {
     this.follow.update(dt, p, f.lookX, f.lookY, this.at);
     blendEnv(recipe, dt);
     const di = w.loop.recipes.indexOf(recipe);
-    if (di !== this.recipeIndex) { this.tavi.setColours(recipe.tavi, this.recipeIndex < 0); this.recipeIndex = di; }
+    if (di !== this.recipeIndex) { this.tavi.setColours(recipe.tavi, this.recipeIndex < 0); this.recipeIndex = di; this.onDream(recipe); }
     this.tavi.update(dt, p, this.at, this.camera.position);
     const sp = p.speed, fast = Math.min(1, Math.max(0, (sp - 13) / 12)), ears = p.mode === 'glide' || p.mode === 'dive' ? Math.min(1, sp / 13) : p.mode === 'air' ? fast * 0.7 : 0;
     this.fx.trails[0].update(dt, this.tavi.earTips[0], ears); this.fx.trails[1].update(dt, this.tavi.earTips[1], ears);
@@ -156,7 +159,7 @@ export class Game {
     const c = this.camera, f = this.follow;
     c.position.copy(f.pos); c.lookAt(f.look); c.fov = f.fov; c.updateProjectionMatrix();
     // Only the dreams that could be seen from here are drawn. Cloud and rock hide the change.
-    this.groups.forEach((g, i) => { const b = this.world.loop.recipes[i].band, y = c.position.y; g.visible = this.groups.length === 1 || (y > b[0] - 60 && y < b[1] + (i === 1 ? 190 : 60)); });
+    this.groups.forEach((g, i) => { const b = this.world.loop.recipes[i].band, y = c.position.y; g.visible = this.groups.length === 1 || (y > b[0] - 76 && y < b[1] + (i === 1 ? 190 : 76)); });
     this.mirrorStep();
     this.post.render(this.scene, c);
   }

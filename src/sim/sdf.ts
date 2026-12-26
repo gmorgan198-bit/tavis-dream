@@ -1,4 +1,4 @@
-import type { Part, TerrainShape, V3 } from '../dreams/recipe';
+import type { Helix, Isle, Part, TerrainShape, V3 } from '../dreams/recipe';
 import { slopeMid } from '../dreams/places';
 import { clamp, hash2, lerp, noise2, smin, smooth } from '../core/math';
 
@@ -87,8 +87,46 @@ export function basis(axis: V3): [V3, V3, V3] {
 
 export type HeightFn = (x: number, z: number) => number;
 
+/** Rock beneath an isle: deepest in the middle, meeting the top at the rim. */
+export function isleUnder(s: Isle): HeightFn {
+  return (x, z) => { const q = Math.min(1, Math.hypot(x, z) / s.outer); return s.y - 3 - s.depth * (1 - q * q) * (0.75 + 0.5 * noise2(x * 0.05 + s.seed * 3, z * 0.05)); };
+}
+export function isleSdf(s: Isle): Sdf {
+  const h = terrainHeight(s), u = isleUnder(s), e = 0.4;
+  const side = (f: HeightFn, x: number, z: number, y: number) => { const a = f(x, z); return (y - a) / Math.hypot(1, (f(x + e, z) - a) / e, (f(x, z + e) - a) / e); };
+  return (x, y, z) => {
+    const r = Math.hypot(x, z), d = Math.max(side(h, x, z, y), -side(u, x, z, y), s.hole - r);
+    return r > s.outer ? Math.max(d, r - s.outer) : d;
+  };
+}
+
+/** Height of the slide's centre line after turning by `t` radians, and of its curved floor `d` metres from that line. */
+export const helixY = (s: Helix, t: number) => { const end = s.turns * Math.PI * 2, k = smooth(end - 0.55, end, t); return s.p[1] - (s.pitch * t) / (Math.PI * 2) + s.kick * k * k; };
+export const helixFloor = (s: Helix, d: number) => { const q = clamp(d / s.w, -1, 1); return 6.5 * q * q + 1.6 * q; };
+export const SLIDE_THICK = 1.6;
+export function helixSdf(s: Helix): Sdf {
+  const T = Math.PI * 2, end = s.turns * T;
+  return (x, y, z) => {
+    const dx = x - s.p[0], dz = z - s.p[2], r = Math.hypot(dx, dz), d = r - s.R; let a = Math.atan2(dz, dx); if (a < 0) a += T;
+    const f = helixFloor(s, d), g = (13 * clamp(d / s.w, -1, 1) + 1.6) / s.w, k0 = Math.round((s.p[1] + f - y - (s.pitch * a) / T) / s.pitch);
+    let best = 1e9;
+    for (let k = k0 - 1; k <= k0 + 1; k++) {
+      const t = a + k * T, c = clamp(t, 0, end), over = Math.abs(t - c) * r; if (over > r * 4) continue;
+      const m = helixY(s, c) + f - SLIDE_THICK / 2, along = (helixY(s, c + 0.01) - helixY(s, c - 0.01)) / (0.02 * s.R);
+      const slab = (Math.abs(y - m) - SLIDE_THICK / 2) / Math.hypot(1, g, along), out = Math.max(Math.abs(d) - s.w, over);
+      best = Math.min(best, out > 0 ? Math.hypot(out, Math.max(slab, 0)) : Math.max(slab, out));
+    }
+    return best;
+  };
+}
+
 export function terrainHeight(s: TerrainShape): HeightFn {
   if (s.form === 'plain') return (x, z) => 1.2 * smooth(30, 60, Math.hypot(x, z)) * (1 + Math.sin(x * 0.07) * Math.cos(z * 0.06));
+  if (s.form === 'isle') return (x, z) => {
+    const r = Math.hypot(x, z), q = r / s.outer, edge = smooth(0.76, 1, q), lip = smooth(s.hole, s.hole + 26, r);
+    const roll = noise2(x * 0.021 + s.seed, z * 0.021) + 0.4 * noise2(x * 0.052, z * 0.052 + s.seed);
+    return s.y + (s.hills * roll * lip + s.bowl * smooth(s.hole, s.outer * 0.8, r)) * (1 - edge) - 3 * edge;
+  };
   if (s.form === 'crater') {
     const { rim, rimHeight, outer, floor } = s;
     return (x, z) => {

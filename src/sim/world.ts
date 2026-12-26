@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { DreamRecipe, Feature, Loop, SurfaceMaterial, V3 } from '../dreams/recipe';
 import { clamp, smooth } from '../core/math';
 import { ROCK_BOTTOM } from '../dreams/places';
-import { blobSdf, crystalSdf, partBounds, terrainHeight, type HeightFn, type Sdf } from './sdf';
+import { blobSdf, crystalSdf, helixSdf, isleSdf, partBounds, terrainHeight, type HeightFn, type Sdf } from './sdf';
 import { Euler, Matrix4 } from 'three';
 
 export interface Collider {
@@ -42,6 +42,8 @@ export class World {
       case 'terrain': {
         const h = terrainHeight(f.shape), s = f.shape;
         const zero = () => 0;
+        // Stepping off an isle is just the quick way to the next dream, so it has no wind at its edge.
+        if (s.form === 'isle') { push(isleSdf(s), [-s.outer, s.y - s.depth * 1.4 - 5, -s.outer], [s.outer, s.y + s.hills * 1.6 + s.bowl + 4, s.outer], h); break; }
         if (s.form === 'crater') this.edges.push({ outside: (x, z) => Math.hypot(x, z) - s.outer, top: () => s.floor, floor: ROCK_BOTTOM, cx: zero, cz: zero });
         else if (s.form === 'slope') this.edges.push({
           outside: (x, z) => Math.max(Math.abs(x) - s.width, -70 - z, z - s.length), floor: -1e6,
@@ -94,6 +96,10 @@ export class World {
           const a = Math.atan2(z, x), cy = y + Math.sin(a * waves) * wave;
           return Math.hypot(Math.hypot(x, z) - R, py - cy) * 0.93 - tr * 0.93;
         }, [-R - tr, y - wave - tr, -R - tr], [R + tr, y + wave + tr, R + tr]);
+        break;
+      }
+      case 'slide': {
+        const o = f.R + f.w; push(helixSdf(f), [f.p[0] - o, f.p[1] - f.pitch * f.turns - 4, f.p[2] - o], [f.p[0] + o, f.p[1] + 10, f.p[2] + o]);
         break;
       }
       case 'bubble':
@@ -151,8 +157,8 @@ export class World {
     return out.lengthSq() < 1e-12 ? out.set(0, 1, 0) : out.normalize();
   }
 
-  inLiquid(p: Vector3): boolean {
-    for (const l of this.liquids) if ((p.x - l.p[0]) ** 2 + (p.y - l.p[1]) ** 2 + (p.z - l.p[2]) ** 2 < l.r * l.r) return true;
+  inLiquid(p: Vector3, dream = -1): boolean {
+    for (const l of this.liquids) if ((dream < 0 || l.dream === dream) && (p.x - l.p[0]) ** 2 + (p.y - l.p[1]) ** 2 + (p.z - l.p[2]) ** 2 < l.r * l.r) return true;
     return false;
   }
 
@@ -221,7 +227,7 @@ export class World {
     const rs = this.loop.recipes;
     for (let i = 0; i < rs.length; i++) if (p.y >= rs[i].band[0] && p.y < rs[i].band[1]) {
       // Dream 1 and 2 share a boundary shaped like an eyeball, not a flat plane.
-      if (i + 1 < rs.length && rs[i + 1].features.some((f) => f.kind === 'liquid') && this.inLiquid(p)) return i + 1;
+      if (i + 1 < rs.length && this.inLiquid(p, i + 1)) return i + 1;
       return i;
     }
     return p.y >= rs[0].band[1] ? 0 : rs.length - 1;

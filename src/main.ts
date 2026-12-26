@@ -4,6 +4,7 @@ import { dreamLoop } from './dreams/index';
 import { loadSettings, Menu, titleScreen } from './ui/menu';
 import { Sound } from './audio/sound';
 import { trouble } from './ui/trouble';
+import { guide } from './sim/guide';
 import { Room } from './ui/room';
 import { CSS, CSS_MENU } from './ui/style.css';
 
@@ -25,8 +26,12 @@ const switching = async (into: 'dream' | 'room') => {
 const room = new Room(game, [nursery, ...dreamLoop.recipes.filter((r) => r !== nursery)].map((r) => r.tavi), () => void switching('dream'));
 const menu = new Menu(game, settings, {
   room: () => void switching('room'), restart: () => void game.restart(),
+  visit: (i) => void (async () => { if (!room.el.hidden) await switching('dream'); game.visit(i); })(),
   quality: (q) => game.setQuality(q), sound: (on) => sound?.setOn(on), calm: (c) => { game.setCalm(c); },
-});
+}, dreamLoop.recipes.map((r) => r.title));
+const name = document.createElement('div'); name.className = 'name'; name.setAttribute('aria-live', 'polite'); document.body.append(name);
+/** The dream's name drifts by as Tavi arrives. */
+game.onDream = (r) => { name.textContent = r.title; name.classList.remove('on'); void name.offsetWidth; name.classList.add('on'); };
 let busy = false;
 let sound: Sound | null = null, audio: AudioContext | null = null;
 /** Browsers only allow sound after a tap, so this runs from one. */
@@ -37,6 +42,7 @@ game.onEvent = (e, r) => sound?.event(e.type, e.power, r);
 document.addEventListener('visibilitychange', () => { if (document.hidden) void audio?.suspend(); else void audio?.resume(); });
 (window as never as Record<string, unknown>).taviRoom = room;
 (window as never as Record<string, unknown>).TaviSound = Sound;
+(window as never as Record<string, unknown>).taviGuide = guide;
 game.onMenu = () => menu.toggle();
 game.tick = (dt) => room.update(dt);
 game.setCalm(settings.calm); game.setQuality(settings.quality);

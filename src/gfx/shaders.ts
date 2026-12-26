@@ -2,7 +2,7 @@
 export const COMMON = /* glsl */ `
 uniform float uTime, uFog, uCloud, uInside, uXray, uRippleAmp;
 uniform vec3 uSkyTop, uSkyMid, uSkyLow, uSun, uShadow, uLight, uInner, uAccent, uSunDir, uCloudCol, uTavi, uGround;
-uniform vec4 uStyle, uPatch[4], uRipple[4];
+uniform vec4 uStyle, uPatch[4], uRipple[4]; uniform vec2 uStyle2;
 
 float hash1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float hash3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -159,7 +159,41 @@ void main(){
     alb*=1.+(vnoise(vP*vec3(2.,6.,2.))-.5)*.16*hz;
     alb=mix(alb,uShadow*.75,ink*.4);
   #endif
+  #ifdef LOOK_moss
+    // Night lawn: contour rings, and light that wakes round Tavi's feet.
+    float w=vnoise(vP*.05)*4.+vP.y*.36+(vP.x*.8+vP.z*.6)*.05+.25*vnoise(vP*.21); float lawn=smoothstep(.25,.75,n.y);
+    alb=mix(uColor*.8,mix(uColor,uColor2,smoothstep(.3,.8,vnoise(vP*.09+4.))),lawn);
+    float rings=threads(w,.1); alb=mix(alb,uColor2*1.3,rings*.35);
+    float d=distance(vP,uGround), wake=exp(-d*.17), dots=step(.80,hash3(floor(vP*1.7)))*smoothstep(.5,.15,length(fract(vP*1.7)-.5));
+    glow+=uAccent*uGlow*(rings*(.10+.28*wake)+dots*lawn*(.10+1.1*wake)*(.6+.4*sin(uTime*2.+vP.x+vP.z)));
+  #endif
+  #ifdef LOOK_cap
+    // Mushroom skin above, lit gills beneath.
+    vec3 q=vP*.30; vec3 ci=floor(q), cf=fract(q)-.5; float ch=hash3(ci); float sd0=length(cf-.3*(fract(ch*vec3(7.,13.,29.))-.5));
+    float spot=step(.42,ch)*smoothstep(.40,.34,sd0)*smoothstep(-.05,.15,n.y); float gill=smoothstep(-.02,-.3,n.y), gs=.5+.5*sin(atan(n.z,n.x)*44.);
+    alb=mix(mix(uColor*.72,uColor*1.1,smoothstep(.0,.9,n.y)),uColor2,spot); alb=mix(alb,uColor2*mix(.45,.9,gs),gill);
+    glow+=vTint*(spot*(.45+.25*sin(uTime*1.3+ch*30.))+gill*(.25+.6*gs)+.35*pow(1.-max(dot(n,V),0.),3.))*uGlow; spec=.2;
+  #endif
+  #ifdef LOOK_frost
+    // Icing with sprinkles on top, sponge and cream down the sides.
+    float top=smoothstep(.30,.42,n.y+.10*sin(vP.x*.9)*sin(vP.z*.8)); float lay=fract(vP.y*.16+.06*vnoise(vP*.5));
+    vec3 side=mix(uColor2,vec3(1.,.96,.9),smoothstep(.62,.68,lay)*smoothstep(.98,.92,lay)); side*=.92+.16*vnoise(vP*3.);
+    vec3 q=vP*.95; vec3 ci=floor(q), cf=fract(q)-.5; float ch=hash3(ci); float an=ch*40.; vec2 sq=mat2(cos(an),-sin(an),sin(an),cos(an))*cf.xz;
+    float sp=step(.62,ch)*smoothstep(.10,.06,abs(sq.y))*smoothstep(.36,.32,abs(sq.x))*(1.-smoothstep(25.,75.,distance(vP,cameraPosition)));
+    vec3 ice=uColor*(.94+.1*vnoise(vP*.12)); ice=mix(ice,.6+.4*cos(6.283*(ch*9.+vec3(0.,.33,.67))),sp);
+    alb=mix(side,ice,top); spec=.08*top;
+  #endif
+  #ifdef LOOK_candy
+    float sw=fract((vP.x+vP.z)*.07+vP.y*.16); float edge=fwidth(sw)*1.5; float st=smoothstep(.5-edge,.5+edge,sw)*(1.-smoothstep(1.-edge,1.,sw));
+    alb=mix(uColor,uColor2,st); spec=.5; glow+=alb*.10*pow(1.-max(dot(n,V),0.),2.);
+  #endif
+  #ifdef LOOK_rainbow
+    alb=vec3(1.); spec=.16; float run=fract(atan(vP.z,vP.x)*3.82-uTime*.55); glow+=vTint*.35*smoothstep(.75,1.,run)*smoothstep(.2,.7,n.y);
+  #endif
   alb*=vTint;
+  #ifdef LOOK_crystal
+    spec*=1.-.75*uStyle2.y; glow*=1.-.55*uStyle2.y; alb=mix(alb,alb*mix(uColor,uColor2,.5+.5*sin(vP.z*.12+vP.y*.1))*1.15,uStyle2.y*.8);
+  #endif
   #ifndef LOOK_quilt
   if(vPuff>.01){ vec3 b; vec3 q=quilt(vP,n,b); alb=mix(alb,q,vPuff*.85); n=normalize(n+b*.7*vPuff); spec+=.3*vPuff; }
   #endif
@@ -183,7 +217,7 @@ void main(){
     float ring=exp(-pow((rr-R)*1.1,2.))+.5*exp(-pow((rr-R*.6)*1.5,2.)); float fade=max(0.,1.-q.w/1.5);
     float k=ring*fade*fade*uRippleAmp;
     // Light on dark ground, a wash of colour on pale paper.
-    c=mix(c+(uAccent*.55+alb*.45)*k,mix(c,uAccent*.95,min(k*.6,.6)),uStyle.z); }
+    c=mix(c+(uAccent*.55+alb*.45)*k,mix(c,uAccent*.95,min(k*.6,.6)),max(uStyle.z,uStyle2.y)); }
   // Light nets drifting over everything under the surface.
   if(uStyle.y>.01){ vec2 cq=vP.xz*.16+vP.y*.05; float ca=abs(sin(cq.x+uTime*.5+sin(cq.y*1.7+uTime*.35)*1.2)*sin(cq.y*1.2-uTime*.4+sin(cq.x*1.4)*1.3));
     c+=uSun*pow(1.-ca,9.)*.4*uStyle.y*smoothstep(-.3,.8,n.y)*vShade.y; }
@@ -228,6 +262,31 @@ void main(){
     float sd=dot(normalize(d+off*.55),uSunDir); float ring=smoothstep(.955,.958,sd); float r2=smoothstep(.978,.981,sd);
     q=mix(q,vec3(.98,.80,.36),ring*.9); q=mix(q,vec3(.93,.42,.27),r2*.9*step(.0,t)); q=mix(q,uSkyTop*.6,ln*.35);
     c=mix(c,q,up*uStyle.z);
+  }
+  // Night: stars, slow curtains of light, and a moon that is fast asleep.
+  if(uStyle2.x>.01){
+    vec3 q=d*90.; vec3 ci=floor(q); float ch=hash3(ci); float st=step(.985,ch)*smoothstep(.42,.05,length(fract(q)-.5));
+    vec3 k=vec3(st*(.6+.5*sin(uTime*(1.+ch*3.)+ch*900.)))*mix(vec3(1.,.8,.95),vec3(.7,.95,1.),fract(ch*77.));
+    float az=atan(d.z,d.x); float cur=vnoise(vec3(az*3.,uTime*.06,2.))+.5*vnoise(vec3(az*9.,uTime*.12,7.)); float hgt=d.y*2.6-.55*cur-.12;
+    float au=smoothstep(0.,.10,hgt)*exp(-max(hgt,0.)*3.2)*smoothstep(.35,.95,cur); k+=mix(uAccent,vec3(.95,.45,.95),smoothstep(.1,.7,hgt))*au*(.55+.25*sin(az*60.+uTime));
+    vec3 s=uSunDir, rx=normalize(cross(vec3(0.,1.,0.),s)), ry=cross(s,rx); vec2 m=vec2(dot(d,rx),dot(d,ry))/.27; float r=length(m); 
+    if(dot(d,s)>0.){
+      float disc=smoothstep(1.,.985,r); vec3 mc=vec3(1.,.94,.80)*(.82+.18*sqrt(max(0.,1.-r*r))); mc*=1.-.12*smoothstep(.45,.6,vnoise(vec3(m*2.6,3.)));
+      float breath=.012*sin(uTime*.8); vec2 e=vec2(abs(m.x)-.36,m.y-.10); float lid=smoothstep(.045,.02,abs(length(e*vec2(1.,1.15)-vec2(0.,.10))-.19))*step(e.y,.08);
+      vec2 mo=m-vec2(0.,-.30+breath); float smile=smoothstep(.04,.018,abs(length(mo-vec2(0.,.17))-.24))*step(mo.y,-.0);
+      float nose=smoothstep(.10,.07,length((m-vec2(.0,-.10))*vec2(1.,.8))); float cheek=smoothstep(.17,.02,length(vec2(abs(m.x)-.56,m.y+.20)));
+      mc=mix(mc,mc*vec3(1.05,.86,.78),nose*.5); mc=mix(mc,vec3(1.,.62,.62),cheek*.55); mc=mix(mc,vec3(.36,.24,.46),max(lid,smile)*.9);
+      k=mix(k,mc-c,disc); k+=vec3(.75,.7,.95)*.35*exp(-max(r-1.,0.)*2.6)*(1.-disc);
+    }
+    c+=k*uStyle2.x;
+  }
+  // Candy: a great soft lollipop swirl round the sun, and scalloped sugar clouds.
+  if(uStyle2.y>.01){
+    vec3 s=uSunDir, rx=normalize(cross(vec3(0.,1.,0.),s)), ry=cross(s,rx); vec2 m=vec2(dot(d,rx),dot(d,ry)); float r=acos(clamp(dot(d,s),-1.,1.)); float an=atan(m.y,m.x);
+    float sw=.5+.5*sin(an*5.+r*9.-uTime*.12); sw=smoothstep(.35,.65,sw); vec3 k=mix(c,mix(uSkyTop,uAccent,.45),sw*.34*smoothstep(.05,.4,r)*smoothstep(2.6,1.,r));
+    k=mix(k,vec3(1.,.97,.86),smoothstep(.17,.16,r)); k=mix(k,vec3(1.,.72,.62),smoothstep(.17,.16,r)*smoothstep(.45,.55,.5+.5*sin(an*3.+r*46.-uTime*.4))*.75);
+    float az=atan(d.z,d.x)*7.; for(int i=0;i<3;i++){ float fi=float(i); float x=az*(1.+.3*fi)+fi*2.+uTime*.02*(fi+1.); float puffs=.16-.09*fi+.075*abs(sin(x))+.05*abs(sin(x*2.3+1.)); k=mix(k,mix(vec3(1.,.93,.95),uSkyLow,.25*fi+.25*smoothstep(puffs,puffs-.25,d.y)),smoothstep(puffs+.006,puffs-.006,d.y)*smoothstep(-.5,-.1,d.y)*.85); }
+    c=mix(c,k,uStyle2.y);
   }
   // Liquid: slow bands of light, and a bright ceiling.
   if(uStyle.y>.01){ float f=fbm(d*3.+vec3(0.,-uTime*.05,cameraPosition.y*.01)); c+=uStyle.y*(uAccent*.16*threads0(f*7.)*smoothstep(-.4,.6,d.y)+uSun*.35*pow(max(d.y,0.),5.)); }
@@ -322,22 +381,54 @@ void main(){ vec3 V=normalize(cameraPosition-vP), n=normalize(vN); float nv=abs(
   float hl=smoothstep(.955,.975,dot(n,normalize(V+vec3(.3,.7,.2))));
   gl_FragColor=vec4(fogged(film*1.1+hl,vP),clamp(.12+f*.85+hl,0.,1.)*(1.-.7*uCloud)); }`;
 
+/** Hanging drops of water, seen from outside and from within. */
+export const DROP_FRAG = /* glsl */ `
+varying vec3 vP, vN, vTint; varying vec2 vShade; varying float vPuff;
+${COMMON}
+void main(){ vec3 V=normalize(cameraPosition-vP), n=normalize(vN); float in0=gl_FrontFacing?0.:1.; if(in0>.5) n=-n;
+  n=normalize(n+.10*vec3(sin(vP.y*.8+uTime*1.3),sin(vP.z*.7+uTime),sin(vP.x*.9-uTime*1.1))); float f=pow(1.-max(dot(n,V),0.),2.4);
+  vec3 bent=skyBase(refract(-V,n,.75)); vec3 c=mix(bent,uAccent,.35)*1.05; c=mix(c,skyBase(reflect(-V,n))*1.4+.12,f*.8);
+  float net=abs(sin(vP.x*.45+uTime*.5+sin(vP.z*.6))*sin(vP.y*.5-uTime*.4+sin(vP.x*.5))); c+=uAccent*pow(1.-net,8.)*.55;
+  c+=smoothstep(.965,.98,dot(n,normalize(V+uSunDir)))*(1.-in0)*1.2;
+  gl_FragColor=vec4(fogged(c,vP),clamp(mix(.42+.55*f,.30,in0),0.,1.)*(1.-.8*uCloud)); }`;
+
+/** Jellyfish. They pulse as they climb and sink, and drift aside for Tavi. */
+export const JELLY_VERT = /* glsl */ `
+attribute vec4 home; attribute vec2 kind; varying vec3 vP, vN; varying vec2 vK; varying float vY;
+${COMMON}
+void main(){ float s=kind.y, T=uTime*(.7+.5*s)+s*50.; float beat=sin(T*1.6); float R=home.w; vec3 q=position, c=home.xyz;
+  c+=vec3(sin(T*.13),0.,cos(T*.11))*9.+vec3(0.,sin(T*.21)*7.+.35*R*sin(T*1.6-.8),0.);
+  vec3 a=c-uTavi; float d=length(a); c+=a/max(d,1.)*R*1.6*exp(-d/(R*1.8));
+  vec3 p; vec3 n=normalize(q+vec3(0.,.001,0.));
+  if(q.y>=0.&&kind.x==0.){ float flare=1.+.16*beat*(1.-q.y); p=vec3(q.x*flare,q.y*(.78-.10*beat),q.z*flare); p.y+=.05*sin(atan(q.z,q.x)*8.)*(1.-q.y); }
+  else { float t=-q.y; n=normalize(vec3(q.x,0.,q.z)); vec3 side=vec3(-n.z,0.,n.x); p=vec3(q.x,0.,q.z)*(1.+.12*beat-.3*t); p.y=-t*(2.3+.2*beat); p+=vec3(sin(T*1.3-t*5.+s*9.),0.,cos(T*1.1-t*4.+q.x*3.))*.22*t; p+=side*kind.x*.085*(1.-t*.8); }
+  vP=c+p*R; vN=n; vK=kind; vY=q.y; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
+export const JELLY_FRAG = /* glsl */ `
+varying vec3 vP, vN; varying vec2 vK; varying float vY;
+${COMMON}
+void main(){ vec3 V=normalize(cameraPosition-vP); float f=1.-abs(dot(normalize(vN),V)); vec3 hue=.62+.38*cos(6.283*(vK.y*1.7+vec3(.95,.28,.55)));
+  float a; vec3 c;
+  if(vY>=0.&&vK.x==0.){ float rib=.5+.5*sin(atan(vN.z,vN.x)*16.); c=hue*(.55+.9*f)+uAccent*.25*rib*(1.-vY)+vec3(1.)*smoothstep(.12,.0,vY)*.35; a=.22+.55*f+.2*smoothstep(.15,.0,vY); }
+  else { c=hue*1.15; a=.62*(1.+vY); }
+  a*=smoothstep(1.5,6.,distance(vP,cameraPosition))*(1.-uCloud); gl_FragColor=vec4(mix(c,fogged(c,vP),.6),a); }`;
+
 /** Swaying ribbons rooted in the eye wall. They lean away from Tavi. */
 export const FROND_VERT = /* glsl */ `
 attribute vec4 root; attribute vec3 grow; varying vec3 vP; varying vec2 vU; varying float vSeed;
 ${COMMON}
 void main(){ float t=position.y, s=root.w; vU=vec2(position.x,t); vSeed=s;
-  vec3 up=normalize(grow); vec3 sd=normalize(cross(up,vec3(sin(s*40.),.3,cos(s*40.))));
+  float big=min(1.,length(grow)/16.); vec3 up=normalize(grow); vec3 sd=normalize(cross(up,vec3(sin(s*40.),.3,cos(s*40.))));
   vec3 p=root.xyz+up*t*length(grow);
-  vec3 sway=vec3(sin(uTime*.7+s*20.+t*3.),0.,cos(uTime*.6+s*31.+t*2.6)); p+=sway*t*t*3.2;
+  vec3 sway=vec3(sin(uTime*.7+s*20.+t*3.),0.,cos(uTime*.6+s*31.+t*2.6)); p+=sway*t*t*3.2*big;
   vec3 a=p-uTavi; float d=length(a); p+=a/max(d,.5)*3.*exp(-d*.35)*t;
-  p+=sd*position.x*(1.-t*t)*(1.05+.6*sin(t*9.+s*9.));
+  p+=sd*position.x*mix((.10+.30*smoothstep(.62,.8,t))*(1.-step(.99,t)),(1.-t*t)*(1.05+.6*sin(t*9.+s*9.)),smoothstep(.2,.5,big));
   vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 export const FROND_FRAG = /* glsl */ `
 varying vec3 vP; varying vec2 vU; varying float vSeed;
 ${COMMON}
 void main(){ vec3 a=mix(uSkyLow*1.6,uAccent,vU.y); vec3 c=mix(a,vec3(1.,.5,.8),step(.6,vSeed)*vU.y);
   c*=.6+.5*(1.-abs(vU.x)); c+=vec3(1.,.95,.8)*smoothstep(.93,1.,vU.y)*.8+uAccent*.5*smoothstep(.2,.0,abs(fract(vU.y*2.-uTime*.3+vSeed*5.)-.5))*(1.-abs(vU.x));
+  c+=mix(uAccent,vec3(1.,.55,.85),step(.5,vSeed))*smoothstep(.66,.9,vU.y)*(.35*uStyle2.y+.9*uStyle2.x);
   gl_FragColor=vec4(fogged(c,vP),1.); }`;
 
 /** Shafts of daylight falling through the pupil. */

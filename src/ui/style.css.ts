@@ -36,11 +36,14 @@ export const CSS_MENU = `
 .panel{position:fixed;z-index:4;background:#2a1540e6;border-radius:20px;padding:16px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;max-height:calc(100% - 24px);overflow:auto;touch-action:pan-y}
 .panel[hidden]{display:none}
 .menu{right:calc(12px + env(safe-area-inset-right));top:12px;width:min(476px,calc(100% - 24px))}
-.menu h2{font-size:18px;width:100%}.menu .row{display:flex;gap:8px;align-items:center;width:100%;flex-wrap:wrap}.menu .row b{font-weight:600;min-width:70px;font-size:14px}
+.menu h2{font-size:18px;flex:1}.menu .head{position:sticky;top:-16px;margin:-16px 0 0;padding:12px 0 6px;background:#2a1540;z-index:1}.menu .row{display:flex;gap:8px;align-items:center;width:100%;flex-wrap:wrap}.menu .row b{font-weight:600;min-width:70px;font-size:14px}
 .menu p{font-size:13px;line-height:1.5;width:100%;color:#f3dff0}
 .room{left:calc(10px + env(safe-area-inset-left));top:10px;bottom:10px;width:196px;padding:10px;background:#2a1540b8;gap:6px}
 .room button{width:100%;font-size:14px;text-align:left;border-radius:14px}
 .in-room .touch .stick{margin-left:0}
+.name{position:fixed;left:0;right:0;top:20%;text-align:center;pointer-events:none;opacity:0;z-index:2;font-family:"Baloo 2","Fredoka","Nunito","Avenir Next Rounded",system-ui,sans-serif;font-weight:800;font-size:clamp(28px,4vh + 2vw,52px);color:#fff;text-shadow:0 2px 14px #2a1540aa}
+.name.on{animation:drift 4.2s ease-in-out .5s both}
+@keyframes drift{0%{opacity:0;transform:translateY(10px)}18%,65%{opacity:.95;transform:none}100%{opacity:0;transform:translateY(-12px)}}
 .turn{display:none}
 @media (orientation:portrait) and (pointer:coarse){body:not(.in-room) .turn{display:block;position:fixed;left:12px;top:16px;pointer-events:none;background:#2a1540cc;padding:8px 16px;border-radius:20px;font-size:14px;z-index:3;white-space:nowrap}}
 `;

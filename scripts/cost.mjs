@@ -1,7 +1,7 @@
 // Processor cost per frame without drawing, at normal speed and slowed 4x to stand in for a phone; plus scene size.
 import { open } from './harness.mjs';
 const g = await open(); const { page } = g; const cdp = await page.context().newCDPSession(page);
-const spots = { volcano: [[20, 40, 90], [0, 0, 0]], eye: [[0, -30, 40], [0, 0, 0]], slope: [[0, -330, 60], [0, -5, 20]] };
+const spots = { volcano: [[20, 40, 90], [0, 0, 0]], eye: [[0, -30, 40], [0, 0, 0]], slope: [[0, -330, 60], [0, -5, 20]], garden: [[70, 1645, 10], [0, 0, 0]], slide: [[71, 1291, 6], [0, 0, 8]], sweets: [[90, 930, 60], [0, 0, 0]] };
 for (const rate of [1, 4]) {
   await cdp.send('Emulation.setCPUThrottlingRate', { rate });
   for (const [n, [p, v]] of Object.entries(spots)) {

@@ -10,12 +10,12 @@ const BLUR = `varying vec2 vUv; uniform sampler2D tex; uniform vec2 px;
 void main(){ vec3 c=texture2D(tex,vUv).rgb*.25; c+=.125*(texture2D(tex,vUv+px*vec2(1.4,0.)).rgb+texture2D(tex,vUv-px*vec2(1.4,0.)).rgb+texture2D(tex,vUv+px*vec2(0.,1.4)).rgb+texture2D(tex,vUv-px*vec2(0.,1.4)).rgb);
   c+=.0625*(texture2D(tex,vUv+px).rgb+texture2D(tex,vUv-px).rgb+texture2D(tex,vUv+px*vec2(1.,-1.)).rgb+texture2D(tex,vUv+px*vec2(-1.,1.)).rgb); gl_FragColor=vec4(c,1.); }`;
 /** Glow, underwater drift, grading, paper grain and a soft vignette. */
-const FINAL = `varying vec2 vUv; uniform sampler2D tex, g1, g2, g3; uniform float uTime, uInside; uniform vec4 uStyle;
+const FINAL = `varying vec2 vUv; uniform sampler2D tex, g1, g2, g3; uniform float uTime, uInside; uniform vec4 uStyle; uniform vec2 uStyle2;
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){ vec2 uv=vUv, c0=uv-.5;
   float wet=max(uStyle.y,uInside*.8); uv+=wet*.0022*vec2(sin(uv.y*17.+uTime*1.1),cos(uv.x*13.+uTime*.9));
   vec3 c=texture2D(tex,uv).rgb; vec3 g=texture2D(g1,uv).rgb*.42+texture2D(g2,uv).rgb*.36+texture2D(g3,uv).rgb*.34;
-  c+=g*(.75+.45*uStyle.y);
+  c+=g*(.75+.45*uStyle.y+.5*uStyle2.x-.25*uStyle2.y);
   c*=1.-.08*uStyle.z;                                                // paper-pale ground must not burn out
   float l=dot(c,vec3(.3,.55,.15));
   c=mix(vec3(l),c,1.07+.08*uStyle.x);                               // richer colour
@@ -39,7 +39,7 @@ export class Post {
     const mk = (fragmentShader: string, uniforms: object) => new ShaderMaterial({ vertexShader: VS, fragmentShader, uniforms: uniforms as never, depthTest: false, depthWrite: false });
     this.bright = mk(BRIGHT, { tex: { value: null }, px: { value: new Vector2() }, uStyle: U.uStyle });
     this.blur = mk(BLUR, { tex: { value: null }, px: { value: new Vector2() } });
-    this.final = mk(FINAL, { tex: { value: null }, g1: { value: null }, g2: { value: null }, g3: { value: null }, uTime: U.uTime, uStyle: U.uStyle, uInside: U.uInside });
+    this.final = mk(FINAL, { tex: { value: null }, g1: { value: null }, g2: { value: null }, g3: { value: null }, uTime: U.uTime, uStyle: U.uStyle, uStyle2: U.uStyle2, uInside: U.uInside });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.final); this.quad.frustumCulled = false; this.scene.add(this.quad);
   }
   /** Whether this chip can really draw into the off-screen picture. */

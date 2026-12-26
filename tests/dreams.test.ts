@@ -4,7 +4,8 @@ import { dreamLoop } from '../src/dreams/index';
 import { nurseryLoop } from '../src/dreams/nursery';
 import { World } from '../src/sim/world';
 import { geometryFor } from '../src/gfx/build';
-import { slopeMid } from '../src/dreams/places';
+import { guide } from '../src/sim/guide';
+import { HELTER } from '../src/dreams/sugar';
 import { DT, Rig } from './helpers';
 
 const recipes = [...dreamLoop.recipes, ...nurseryLoop.recipes];
@@ -59,11 +60,8 @@ describe('the slope and the loop', () => {
   });
   it('a simple player goes all the way round, twice, with no visible cut', () => {
     const r = new Rig(dreamLoop); const visits: number[] = []; let cut = 0, clip = 0, slowest = 0, still = 0; const prev = r.p.pos.clone(); const lap: number[] = [];
-    while (lap.length < 2 && r.time < 420) {
-      const p = r.p.pos, zone = r.world.dreamAt(p);
-      // Head for the eye, then the lens, then down the valley.
-      const tx = zone === 2 ? slopeMid(p.z + 25) : 0, tz = zone === 2 ? p.z + 25 : 0, a = Math.atan2(tx - p.x, tz - p.z) - r.cam.yaw, near = zone < 2 && Math.hypot(p.x, p.z) < 3;
-      r.go(0.1, { x: near ? 0 : -Math.sin(a), y: near ? 0 : Math.cos(a), dive: zone === 1 }, (q) => {
+    while (lap.length < 2 && r.time < 700) {
+      r.go(0.1, guide(r.world, r.p, r.cam.yaw), (q) => {
         const d = q.world.dreamAt(q.p.pos); if (visits[visits.length - 1] !== d) visits.push(d);
         const step = q.p.pos.distanceTo(prev);
         if (step > 50) { lap.push(q.time); if (q.world.cloudAt(prev.y) < 0.99 || q.world.cloudAt(q.p.pos.y) < 0.99) cut++; } else if (step > 1.5) cut++;
@@ -81,5 +79,29 @@ describe('the slope and the loop', () => {
     r.p.place(new Vector3(s[0].p.x, s[0].p.y - 5, s[0].p.z - 9), new Vector3(0, 2, 17)); r.p.heading = 0; r.cam.snap(r.p, 0);
     let grabs = 0; for (let i = 0; i < 6; i++) { r.go(1.6, { y: 1, tail: true }, (q) => q.p.mode === 'swing' && q.p.vel.y > 2.5 && q.p.pos.z > q.p.swing!.p.z + 1.5); r.go(0.18, { y: 1 }); }
     grabs = r.log.filter((e) => e.type === 'grab').length; expect(grabs).toBeGreaterThan(2);
+  });
+});
+
+describe('the garden and the spiral', () => {
+  it('the slide carries Tavi all the way down at speed', () => {
+    const r = new Rig(dreamLoop, [HELTER.R, HELTER.p[1] + 2, 2]); r.p.vel.set(0, 0, 8); r.p.heading = 0; r.cam.snap(r.p, 0);
+    let top = 0, on = 0, n = 0; const t0 = r.time;
+    while (r.p.pos.y > 962 && r.time - t0 < 90) r.go(0.1, guide(r.world, r.p, r.cam.yaw), (q) => { n++; top = Math.max(top, q.p.speed); if (q.p.mode === 'ski' || q.p.grounded) on++; });
+    const d = Math.abs(Math.hypot(r.p.pos.x, r.p.pos.z) - HELTER.R); console.log('slide', (r.time - t0).toFixed(0) + 's', 'top', top.toFixed(0), 'on', (on / n).toFixed(2));
+    expect(r.time - t0).toBeLessThan(70); expect(top).toBeGreaterThan(22); expect(on / n).toBeGreaterThan(0.8); expect(d).toBeLessThan(HELTER.w + 1);
+  });
+  it('mushroom caps throw Tavi up', () => {
+    const r = new Rig(dreamLoop); const cap = r.world.colliders.filter((c) => c.dream === 3 && c.mat.bounce === 1)[4], x = (cap.min[0] + cap.max[0]) / 2, z = (cap.min[2] + cap.max[2]) / 2;
+    r.p.place(new Vector3(x, cap.max[1] + 14, z)); r.go(4); expect(r.saw('bounce')).toBe(true);
+  });
+  it('hanging drops can be swum into and burst out of', () => {
+    const r = new Rig(dreamLoop); const l = r.world.liquids.filter((q) => q.dream === 3)[3]; r.p.place(new Vector3(l.p[0], l.p[1] + l.r + 6, l.p[2]));
+    r.go(6, {}, (q) => q.saw('enter')); expect(r.saw('enter')).toBe(true); expect(r.go(8, { y: 1, jump: true }, (q) => q.saw('breach'))).toBe(true);
+  });
+  it('steam lifts a gliding Tavi from the fields to cake height', () => {
+    const r = new Rig(dreamLoop, [-59, 930, 81]); expect(r.go(45, { jump: true }, (q) => q.p.pos.y > 1300)).toBe(true);
+  });
+  it('every place the menu offers is open air inside its own dream', () => {
+    const w = new World(dreamLoop); dreamLoop.recipes.forEach((q, i) => { const p = new Vector3(...q.arrive); expect(w.dreamAt(p)).toBe(i === 1 ? 0 : i); expect(w.sampleV(p)).toBeGreaterThan(2); });
   });
 });

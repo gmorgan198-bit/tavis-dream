@@ -2,7 +2,7 @@ import type { DreamRecipe, Loop } from './recipe';
 
 /** The plain test world, also used as Tavi's test room. One of everything, within a short run. */
 export const nursery: DreamRecipe = {
-  id: 'nursery', title: 'The Nursery', style: 'plain',
+  id: 'nursery', title: 'The Nursery', style: 'plain', arrive: [0, 6, 0],
   palette: { skyTop: '#b9a7ff', skyMid: '#ffd9ec', skyLow: '#fff3da', sun: '#fff6d8', shadow: '#8f78d8', light: '#fffaf0', inner: '#ffb8d8', accent: '#ff7fb0' },
   tavi: { a: '#8f7be8', b: '#ff9fc2', belly: '#ffd9c8', glow: '#ffd66b' },
   sunDir: [0.45, 0.8, 0.35], fog: 0.0065, gravity: 1, band: [-200, 1000],

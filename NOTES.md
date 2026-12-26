@@ -81,3 +81,15 @@ Choices made without asking, newest stage last.
 - **The cause, from the player's report:** the game was opened inside the Claude app, whose frame blocks gamepads, and
   asking for one there is an error on every frame. The game now carries on without. A test plays in a frame with every
   optional browser feature blocked, and it fails without the fix.
+
+## Two new dreams: Moonmilk Garden and Sugar Spiral
+- Movement was praised, so **no movement number changed**. The new places are built around moves that already feel good.
+- They sit between the slope and the volcano, in the same tall space: still no loading screens, still one loop.
+- **Moonmilk Garden** (night, light gravity): springy glowing mushrooms, water drops to leap between, jellyfish that drift
+  aside, lawns that light up underfoot, and a moon asleep in the sky. The way on is through the pool in the middle.
+- **Sugar Spiral** (morning): a cake to land on, a rainbow half-pipe nearly 1.3 km long, candy-cane swings, and two jelly
+  whales Tavi can swim through. The cake has no hole, so nobody falls past the slide by accident.
+- Stepping off a new island is allowed: it is a short cut to the next dream, not a mistake.
+- New building blocks for later dreams: floating isles, slides, hanging water, small plants, jellyfish, five surfaces.
+- The menu can jump to any dream, and each dream's name drifts by on arrival.
+- `src/sim/guide.ts` knows the way round. Tests and the browser play-through share it.

@@ -63,7 +63,7 @@ const hooks: Feature[] = [-58, -36, -14, 8, 30, 52].flatMap((d, i): Feature[] =>
 });
 
 export const cubist: DreamRecipe = {
-  id: 'many-sides', title: 'Slope of Many Sides', style: 'cubist',
+  id: 'many-sides', title: 'Slope of Many Sides', style: 'cubist', arrive: [0, -300, 0],
   palette: { skyTop: '#4a5fb0', skyMid: '#f2c58e', skyLow: '#f7e6cc', sun: '#fff2c4', shadow: '#9390d2', light: '#fff6e4', inner: '#f0a35e', accent: '#ff7d4d' },
   tavi: { a: '#22b8a8', b: '#ff5d73', belly: '#fff3d6', glow: '#ffe27a' },
   sunDir: [-0.34, 0.4, 0.8], fog: 0.0028, gravity: 1, band: [-3000, -215],

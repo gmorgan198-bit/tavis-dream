@@ -26,10 +26,10 @@ const hornTip = (a: number, h: number, lean: number): V3 => [Math.cos(a + 0.5) *
 const HORNS: [number, number, number][] = [[0.4, 52, 46], [0.4 + T / 4, 42, 40], [0.4 + T / 2, 56, 48], [0.4 + (T * 3) / 4, 44, 42]];
 
 export const emberfall: DreamRecipe = {
-  id: 'emberfall', title: 'Emberfall', style: 'ember',
+  id: 'emberfall', title: 'Emberfall', style: 'ember', arrive: [0, 520, 0],
   palette: { skyTop: '#3a1d5c', skyMid: '#e8637a', skyLow: '#ffb066', sun: '#ffcf87', shadow: '#7b3f86', light: '#fff0d6', inner: '#e8503a', accent: '#ff7a3c' },
   tavi: { a: '#ffb02e', b: '#f0447c', belly: '#fff0c4', glow: '#5fe8d0' },
-  sunDir: [0.55, 0.52, -0.5], fog: 0.0031, gravity: 0.85, band: [-140, 2000],
+  sunDir: [0.55, 0.52, -0.5], fog: 0.0031, gravity: 0.85, band: [-140, 680],
   materials: {
     rock: { look: 'rock', color: '#6b3560', color2: '#c9605f', slick: 0.55, bounce: 0, swim: 'dive', glow: 1 },
     islet: { look: 'rock', color: '#7a3f74', color2: '#f0906a', slick: 0.2, bounce: 0, swim: 'dive', glow: 0.7 },

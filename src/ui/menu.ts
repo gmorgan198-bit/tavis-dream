@@ -1,7 +1,7 @@
 import { trouble } from './trouble';
 import type { Game } from '../game';
 
-export interface MenuHooks { room(): void; quality(q: string): void; sound(on: boolean): void; calm(on: boolean): void; restart(): void }
+export interface MenuHooks { room(): void; quality(q: string): void; sound(on: boolean): void; calm(on: boolean): void; restart(): void; visit(i: number): void }
 export interface Settings { quality: string; sound: boolean; calm: boolean }
 export function loadSettings(): Settings {
   const d: Settings = { quality: 'auto', sound: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches };
@@ -27,14 +27,15 @@ export function titleScreen() {
 
 export class Menu {
   hud = document.createElement('div'); el = document.createElement('div');
-  constructor(g: Game, public s: Settings, h: MenuHooks) {
+  constructor(g: Game, public s: Settings, h: MenuHooks, dreams: string[]) {
     this.hud.className = 'hud'; this.hud.innerHTML = '<button aria-label="Menu">Menu</button>';
     this.el.className = 'panel menu'; this.el.hidden = true;
-    this.el.innerHTML = `<h2>Paused</h2>
+    this.el.innerHTML = `<div class="row head"><h2>Paused</h2><button data-a="close">Keep dreaming</button></div>
+<div class="row dreams"><b>Go to</b>${dreams.map((d, i) => `<button data-d="${i}">${d}</button>`).join('')}</div>
 <div class="row"><b>Quality</b><button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
 <div class="row"><b>Sound</b><button data-s="1">On</button><button data-s="0">Off</button></div>
 <div class="row"><b>Camera</b><button data-c="0">Lively</button><button data-c="1">Calm</button></div>
-<div class="row"><button data-a="room">Tavi's test room</button><button data-a="restart">Fall from the top</button><button data-a="report">Problem report</button><button data-a="close">Keep dreaming</button></div>
+<div class="row"><button data-a="room">Tavi's test room</button><button data-a="restart">Fall from the top</button><button data-a="report">Problem report</button></div>
 <p><b>Jump</b> again in the air to flap, hold to glide. <b>Dive</b>: tap in the air to land skiing, hold to swim into anything. <b>Tail</b>: somersault, or hold near a glowing hook to swing. <b>Curl</b>: hold to be a ball; the ground you hit turns bouncy.</p>
 <p>Keys: WASD, Space jump, Shift dive, E tail, C curl, click for mouse look. Gamepad: A jump, X dive, Y tail, B curl.</p>`;
     document.body.append(this.hud, this.el);
@@ -52,6 +53,7 @@ export class Menu {
       if (d.q) { s.quality = d.q; h.quality(d.q); }
       if (d.s) { s.sound = d.s === '1'; h.sound(s.sound); }
       if (d.c) { s.calm = d.c === '1'; h.calm(s.calm); }
+      if (d.d) { this.toggle(false); h.visit(+d.d); }
       if (d.a === 'close') this.toggle(false);
       if (d.a === 'report') trouble.show('Problem report', 'Copy this and paste it to Claude if something looks wrong. It stays on this device.');
       if (d.a === 'room') { this.toggle(false); h.room(); }

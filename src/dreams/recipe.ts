@@ -6,7 +6,7 @@ export type V3 = [number, number, number];
 
 export interface SurfaceMaterial {
   /** Shader look. */
-  look: 'plain' | 'rock' | 'scales' | 'retina' | 'crystal' | 'shard' | 'quilt';
+  look: 'plain' | 'rock' | 'scales' | 'retina' | 'crystal' | 'shard' | 'quilt' | 'moss' | 'cap' | 'frost' | 'candy' | 'rainbow';
   color: string;
   color2: string;
   /** 0 = grippy, 1 = ice. Above 0.5, downhill running turns into skiing. */
@@ -29,7 +29,7 @@ export type Part =
 export type Feature =
   | { kind: 'terrain'; shape: TerrainShape; mat: string }
   /** Smoothly blended organic form. */
-  | { kind: 'blob'; mat: string; parts: Part[]; blend: number; res: number }
+  | { kind: 'blob'; mat: string; parts: Part[]; blend: number; res: number; color?: string }
   | { kind: 'box'; mat: string; p: V3; size: V3; rot: V3; color?: string }
   | { kind: 'crystal'; mat: string; p: V3; axis: V3; r: number; len: number }
   | { kind: 'tube'; mat: string; R: number; r: number; y: number; wave: number; waves: number; spines: number }
@@ -38,9 +38,19 @@ export type Feature =
   | { kind: 'swing'; p: V3; arm?: V3 }
   | { kind: 'eye'; p: V3; r: number; cap: number }
   | { kind: 'bubble'; p: V3; r: number }
-  | { kind: 'fronds'; p: V3; spread: number; count: number; h: number };
+  | { kind: 'fronds'; p: V3; spread: number; count: number; h: number }
+  /** Small swaying plants on an isle. They lean away from Tavi. */
+  | { kind: 'sprouts'; isle: Isle; r0: number; r1: number; count: number; h: number }
+  | { kind: 'jellies'; p: V3; spread: number; rise: number; count: number; size: number }
+  /** A half-pipe that winds down round a centre and kicks up at the end. */
+  | ({ kind: 'slide'; mat: string } & Helix);
+
+export interface Helix { p: V3; R: number; pitch: number; turns: number; w: number; kick: number }
+/** A floating island: hills on top, tapering rock beneath, and an optional hole through the middle. */
+export interface Isle { form: 'isle'; y: number; outer: number; hole: number; hills: number; bowl: number; depth: number; seed: number }
 
 export type TerrainShape =
+  | Isle
   | { form: 'plain'; size: number }
   | { form: 'crater'; rim: number; rimHeight: number; outer: number; floor: number; carve: { p: V3; r: number } }
   | { form: 'slope'; y: number; width: number; length: number; drop: number; cell: number };
@@ -48,7 +58,9 @@ export type TerrainShape =
 export interface DreamRecipe {
   id: string;
   title: string;
-  style: 'plain' | 'ember' | 'liquid' | 'cubist';
+  style: 'plain' | 'ember' | 'liquid' | 'cubist' | 'night' | 'candy';
+  /** Where the menu drops Tavi to visit this dream. */
+  arrive: V3;
   palette: {
     skyTop: string; skyMid: string; skyLow: string;
     sun: string; shadow: string; light: string;
@@ -66,7 +78,7 @@ export interface DreamRecipe {
   materials: Record<string, SurfaceMaterial>;
   features: Feature[];
   motes: { shape: 'ember' | 'plankton' | 'shard' | 'dust'; color: string; color2: string; count: number; rise: number; size: number };
-  music: { root: number; scale: number[]; tempo: number; voice: 'warm' | 'glass' | 'pluck' };
+  music: { root: number; scale: number[]; tempo: number; voice: 'warm' | 'glass' | 'pluck' | 'toy' };
 }
 
 /** Thick cloud, used to hide the loop's wrap. */

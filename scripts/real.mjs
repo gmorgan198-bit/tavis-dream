@@ -21,5 +21,9 @@ for (const q of ['high', 'medium', 'low']) { await page.locator(`[data-q=${q}]`)
 await page.locator('[data-s="0"]').tap(); ok('sound off saved', await page.evaluate(() => JSON.parse(localStorage.tavi).sound) === false); await page.locator('[data-s="1"]').tap(); await page.locator('[data-c="1"]').tap(); ok('calm', await page.evaluate(() => window.tavi.follow.motion) === 0);
 await page.locator('[data-a=room]').tap(); await page.waitForTimeout(2500); await page.screenshot({ path: 'shots/real-4.png' }); ok('test room opens', await page.evaluate(() => window.tavi.world.loop.recipes.length === 1 || window.tavi.world.loop.recipes[0].id));
 await page.locator('.hud button').tap(); await page.locator('[data-a=close]').tap(); ok('menu closes', !(await page.locator('.menu').isVisible()));
+for (const [i, n] of [[3, 'Moonmilk Garden'], [4, 'Sugar Spiral'], [1, "Dragon's Eye"], [2, 'Slope'], [0, 'Emberfall']]) {
+  await page.locator('.hud button').tap(); await page.locator(`[data-d="${i}"]`).tap(); await page.waitForTimeout(i === 3 ? 3200 : 1600); if (i > 2) await page.screenshot({ path: `shots/real-go${i}.png` });
+  ok('go to ' + n, await page.evaluate((i) => window.tavi.recipeIndex === i || (i === 1 && window.tavi.recipeIndex === 0 && window.tavi.at.y < 60), i) && !(await page.locator('.menu').isVisible()));
+}
 await page.evaluate(() => document.exitFullscreen?.().catch(() => {})); await page.waitForTimeout(400); await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(500); await page.screenshot({ path: 'shots/real-5.png' });
 console.log(log, g.errors); await g.browser.close(); process.exit(Object.values(log).every(Boolean) && !g.errors.length ? 0 : 1);

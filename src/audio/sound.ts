@@ -96,6 +96,10 @@ export class Sound {
       const mod = c.createOscillator(), depth = this.gain(0); mod.frequency.value = f * 3.5; depth.gain.setValueAtTime(f * 1.4, t); depth.gain.exponentialRampToValueAtTime(f * 0.02, t + 0.9);
       mod.connect(depth).connect(o.frequency); mod.start(t); end = t + 3.4; mod.stop(end);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0004, end); o.connect(g);
+    } else if (kind === 'toy') {
+      // Music box: a small bright tine and a lower body.
+      const hi = c.createOscillator(), hg = this.gain(0); hi.frequency.value = f * 4.02; hg.gain.setValueAtTime(v * 0.35, t); hg.gain.exponentialRampToValueAtTime(0.0004, t + 0.22); hi.connect(hg).connect(g); hi.start(t); hi.stop(t + 0.25);
+      end = t + 1.6; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 1.1, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0004, end); o.connect(g);
     } else if (kind === 'pluck') {
       o.type = 'sawtooth'; const l = c.createBiquadFilter(); l.type = 'lowpass'; l.Q.value = 2.5; l.frequency.setValueAtTime(Math.min(9000, f * 7), t); l.frequency.exponentialRampToValueAtTime(f * 1.1, t + 0.28);
       end = t + 1.1; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 0.85, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, end); o.connect(l).connect(g);

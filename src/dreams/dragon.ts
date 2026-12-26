@@ -14,7 +14,7 @@ const bubbles: Feature[] = Array.from({ length: 13 }, (_, i) => {
 });
 
 export const dragonsEye: DreamRecipe = {
-  id: 'dragons-eye', title: "The Dragon's Eye", style: 'liquid',
+  id: 'dragons-eye', title: "The Dragon's Eye", style: 'liquid', arrive: [0, 40, 0],
   palette: { skyTop: '#2fb7b0', skyMid: '#1b6f92', skyLow: '#2b2468', sun: '#c8ffe6', shadow: '#2d3a86', light: '#d9fff2', inner: '#a78bff', accent: '#5fffd6' },
   tavi: { a: '#ff6f91', b: '#ffd166', belly: '#fff1e0', glow: '#7dffe3' },
   sunDir: [0.12, 1, 0.08], fog: 0.0125, gravity: 0.5, band: [-215, -140],

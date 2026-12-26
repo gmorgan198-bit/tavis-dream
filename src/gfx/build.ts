@@ -1,12 +1,12 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DoubleSide, ConeGeometry, Group, IcosahedronGeometry, NormalBlending, SphereGeometry, TorusGeometry, Vector2, Mesh, ShaderMaterial, Vector3 } from 'three';
-import type { Feature, SurfaceMaterial, V3 } from '../dreams/recipe';
+import type { Feature, Helix, Isle, SurfaceMaterial, V3 } from '../dreams/recipe';
 import { SLOPE, slopeMid } from '../dreams/places';
 import { clamp, hash2, lerp, rng } from '../core/math';
 import type { Collider, World } from '../sim/world';
-import { basis } from '../sim/sdf';
+import { basis, helixFloor, helixY, isleUnder, SLIDE_THICK, terrainHeight } from '../sim/sdf';
 import { meshSdf } from './mesher';
 import { U } from './env';
-import { BUBBLE_FRAG, FROND_FRAG, FROND_VERT, RAY_FRAG, RAY_VERT, EYE_FRAG, EYE_VERT, HOOK_FRAG, HOOK_VERT, WIND_FRAG, WIND_VERT, SKY_FRAG, SKY_VERT, WORLD_FRAG, WORLD_VERT } from './shaders';
+import { BUBBLE_FRAG, DROP_FRAG, JELLY_FRAG, JELLY_VERT, FROND_FRAG, FROND_VERT, RAY_FRAG, RAY_VERT, EYE_FRAG, EYE_VERT, HOOK_FRAG, HOOK_VERT, WIND_FRAG, WIND_VERT, SKY_FRAG, SKY_VERT, WORLD_FRAG, WORLD_VERT } from './shaders';
 
 export function surfaceMaterial(m: SurfaceMaterial): ShaderMaterial {
   return new ShaderMaterial({
@@ -29,12 +29,14 @@ export function geometryFor(c: Collider): BufferGeometry | null {
     const s = f.shape, h = c.height!;
     if (s.form === 'plain') return grid(-s.size, s.size, -s.size, s.size, 3, h, false);
     if (s.form === 'slope') return grid(-s.width, s.width, Math.ceil(-70 / s.cell) * s.cell, s.length, s.cell, h, true);
+    if (s.form === 'isle') return isle(s, h);
     const hole = Math.sqrt(s.carve.r ** 2 - s.carve.p[1] ** 2) - 0.3;
     return polar(hole, s.outer, h);
   }
   if (f.kind === 'blob') return meshSdf(c.sdf, c.min, c.max, f.res);
   if (f.kind === 'box') { const g = new BoxGeometry(...f.size); g.rotateX(0); return orient(g, f.p, f.rot); }
   if (f.kind === 'tube') return tube(f);
+  if (f.kind === 'slide') return slide(f);
   if (f.kind === 'bubble') { const g = new SphereGeometry(f.r, 28, 18); g.translate(...f.p); return g; }
   if (f.kind === 'crystal') return crystal(f.p, f.axis, f.r, f.len);
   return null;
@@ -71,6 +73,37 @@ function polar(r0: number, r1: number, h: (x: number, z: number) => number) {
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+/** Top, underside and hole wall as one loop of rings. */
+function isle(s: Isle, h: (x: number, z: number) => number) {
+  const u = isleUnder(s), r0 = Math.max(s.hole, 0.05), seg = 132, top = Math.round((s.outer - r0) / 3.1), under = Math.round(top / 3), P: number[] = [], idx: number[] = [];
+  const ring = (r: number, y: (x: number, z: number) => number) => { for (let j = 0; j < seg; j++) { const a = (j / seg) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; P.push(x, y(x, z), z); } };
+  for (let i = 0; i <= top; i++) ring(r0 + (s.outer - r0) * (i / top) ** 1.15, h);
+  for (let i = 1; i <= under; i++) ring(s.outer + (r0 - s.outer) * (i / under), u);
+  for (let i = 1; i <= 5; i++) ring(r0, (x, z) => lerp(u(x, z), h(x, z), i / 5));
+  const rings = P.length / 3 / seg;
+  for (let i = 0; i < rings - 1; i++) for (let j = 0; j < seg; j++) { const a = i * seg + j, b = i * seg + ((j + 1) % seg), c = a + seg, d = b + seg; idx.push(a, b, c, b, d, c); }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+const LANES = ['#ff7d8c', '#ffb06b', '#ffe27d', '#9fe8a0', '#7fd8f0', '#9aa8ff', '#e39bf5'];
+/** Rainbow half-pipe: seven lanes across, with a rounded lip and a plain underside. */
+function slide(f: Helix) {
+  const seg = Math.round(f.turns * 110), lanes = LANES.length, P: number[] = [], C: number[] = [], idx: number[] = [], c = new Color(), end = f.turns * Math.PI * 2;
+  const strip = (d0: number, d1: number, drop0: number, drop1: number, hex: string, shade = 1) => {
+    const base = P.length / 3; c.set(hex).multiplyScalar(shade);
+    for (let i = 0; i <= seg; i++) for (const [d, o] of [[d0, drop0], [d1, drop1]]) { const t = (i / seg) * end, r = f.R + d; P.push(f.p[0] + Math.cos(t) * r, helixY(f, t) + helixFloor(f, d) - o, f.p[2] + Math.sin(t) * r); C.push(c.r, c.g, c.b); }
+    for (let i = 0; i < seg; i++) { const a = base + i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  };
+  for (let l = 0; l < lanes * 2; l++) strip(f.w * (l / lanes - 1), f.w * ((l + 1) / lanes - 1), 0, 0, LANES[l >> 1]);
+  strip(f.w, f.w, 0, SLIDE_THICK, '#fff6ea'); strip(-f.w, -f.w, SLIDE_THICK, 0, '#fff6ea');
+  for (let l = 0; l < 6; l++) strip(f.w * (1 - l / 3), f.w * (1 - (l + 1) / 3), SLIDE_THICK, SLIDE_THICK, '#ffd9ec', 0.92);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('tint', new BufferAttribute(new Float32Array(C), 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
 
@@ -189,7 +222,7 @@ export function* buildWorld(world: World): Generator<number, Group[]> {
   for (const c of world.colliders) {
     const g = geometryFor(c);
     if (g) {
-      if (c.mat.palette) facetTint(g, c.mat.palette); else setTint(g, c.feature.kind === 'box' ? c.feature.color : undefined);
+      if (c.mat.palette) facetTint(g, c.mat.palette); else if (!g.attributes.tint) setTint(g, c.feature.kind === 'box' || c.feature.kind === 'blob' ? c.feature.color : undefined);
       bakeShade(g, world, new Vector3(...world.loop.recipes[c.dream].sunDir).normalize());
       const b = batches.get(c.mat) ?? { gs: [], dream: c.dream };
       b.gs.push(g); batches.set(c.mat, b);
@@ -230,10 +263,17 @@ function decorate(world: World, dream: number, group: Group) {
       rays.frustumCulled = false; rays.renderOrder = 19; group.add(rays);
     }
     if (f.kind === 'fronds') group.add(fronds(f, world));
+    if (f.kind === 'sprouts') group.add(sprouts(f));
+    if (f.kind === 'jellies') group.add(jellies(f));
     if (f.kind === 'tube') {
       const gs = spines(f).map((g) => { setTint(g, '#ffd9a0'); g.setAttribute('shade', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2)); return g; });
       group.add(new Mesh(merge(gs), surfaceMaterial({ look: 'plain', color: '#ffb277', color2: '#c94f78', slick: 0, bounce: 0, swim: 'dive' })));
     }
+  }
+  const drops = world.liquids.filter((l) => l.dream === dream && world.loop.recipes[dream].style !== 'liquid');
+  if (drops.length) {
+    const gs = drops.map((l) => { const g = new SphereGeometry(l.r, 40, 26); g.translate(...l.p); setTint(g); g.setAttribute('shade', new BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(1), 2)); return g; });
+    const m = new Mesh(merge(gs), new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: DROP_FRAG, uniforms: U, transparent: true, depthWrite: false, side: DoubleSide })); m.renderOrder = 17; group.add(m);
   }
   const ups = world.updraughts.filter((u) => u.dream === dream);
   if (ups.length) {
@@ -262,9 +302,37 @@ function decorate(world: World, dream: number, group: Group) {
     group.add(m);
   }
 }
+function sprouts(f: Extract<Feature, { kind: 'sprouts' }>) {
+  const h = terrainHeight(f.isle), rnd = rng(31), P: number[] = [], R: number[] = [], G: number[] = [], idx: number[] = [], seg = 5;
+  for (let i = 0; i < f.count; i++) {
+    // Small clumps, so there are open lawns between them.
+    const c = Math.floor(i / 7), a = c * 2.39996 + (rnd() - 0.5) * 0.12, r = Math.sqrt(f.r0 ** 2 + (f.r1 ** 2 - f.r0 ** 2) * ((c * 0.618) % 1)) + (rnd() - 0.5) * 7, x = Math.cos(a) * r, z = Math.sin(a) * r, y = h(x, z) - 0.15;
+    const base = P.length / 3, s = rnd(), l = f.h * (0.5 + rnd());
+    for (let k = 0; k <= seg; k++) for (const q of [-1, 1]) { P.push(q, k / seg, 0); R.push(x, y, z, s); G.push((s - 0.5) * 0.5 * l, l, (((s * 7) % 1) - 0.5) * 0.5 * l); }
+    for (let k = 0; k < seg; k++) { const q = base + k * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('root', new BufferAttribute(new Float32Array(R), 4)); g.setAttribute('grow', new BufferAttribute(new Float32Array(G), 3)); g.setIndex(idx);
+  const m = new Mesh(g, new ShaderMaterial({ vertexShader: FROND_VERT, fragmentShader: FROND_FRAG, uniforms: U, side: DoubleSide })); m.frustumCulled = false; return m;
+}
+/** Drifting jellyfish: a bell and trailing ribbons each, all in one draw. `position.y` runs 1 (crown) to 0 (rim) to -1 (tentacle tip). */
+function jellies(f: Extract<Feature, { kind: 'jellies' }>) {
+  const rnd = rng(13), P: number[] = [], H: number[] = [], M: number[] = [], idx: number[] = [], seg = 18, rows = 7;
+  for (let i = 0; i < f.count; i++) {
+    const a = i * 2.39996, r = f.spread * Math.sqrt(0.12 + 0.88 * rnd()), home = [f.p[0] + Math.cos(a) * r, f.p[1] + rnd() * f.rise, f.p[2] + Math.sin(a) * r, f.size * (0.5 + rnd() * rnd() * 1.6)], seed = rnd();
+    const put = (x: number, y: number, z: number, kind: number) => { P.push(x, y, z); H.push(...home); M.push(kind, seed); };
+    let b = P.length / 3;
+    for (let k = 0; k <= rows; k++) for (let j = 0; j <= seg; j++) { const e = (k / rows) * Math.PI * 0.5, q = (j / seg) * Math.PI * 2; put(Math.cos(q) * Math.sin(e), Math.cos(e), Math.sin(q) * Math.sin(e), 0); }
+    for (let k = 0; k < rows; k++) for (let j = 0; j < seg; j++) { const q = b + k * (seg + 1) + j; idx.push(q, q + 1, q + seg + 1, q + 1, q + seg + 2, q + seg + 1); }
+    for (let t = 0; t < 7; t++) { b = P.length / 3; const q = (t / 7) * Math.PI * 2; for (let k = 0; k <= 9; k++) for (const s of [-1, 1]) put(Math.cos(q) * 0.62, -k / 9, Math.sin(q) * 0.62, s); for (let k = 0; k < 9; k++) { const o = b + k * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('home', new BufferAttribute(new Float32Array(H), 4)); g.setAttribute('kind', new BufferAttribute(new Float32Array(M), 2)); g.setIndex(idx);
+  const m = new Mesh(g, new ShaderMaterial({ vertexShader: JELLY_VERT, fragmentShader: JELLY_FRAG, uniforms: U, transparent: true, depthWrite: false, side: DoubleSide })); m.frustumCulled = false; m.renderOrder = 18; return m;
+}
 /** Ribbons planted wherever a downward ray meets the chamber wall. */
 function fronds(f: Extract<Feature, { kind: 'fronds' }>, world: World) {
-  const rnd = rng(77), P: number[] = [], R: number[] = [], G: number[] = [], idx: number[] = [], seg = 10, v = new Vector3(), n = new Vector3(), l = world.liquids[0];
+  const rnd = rng(77), P: number[] = [], R: number[] = [], G: number[] = [], idx: number[] = [], seg = 10, v = new Vector3(), n = new Vector3(), l = world.liquids.find((q) => q.p[1] < 0)!;
   for (let i = 0; i < f.count; i++) {
     const a = i * 2.39996, el = -0.15 - rnd() * 0.75, c = Math.cos(el);
     v.set(l.p[0] + Math.cos(a) * c * l.r, l.p[1] + Math.sin(el) * l.r, l.p[2] + Math.sin(a) * c * l.r);
