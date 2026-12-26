@@ -77,4 +77,7 @@ Choices made without asking, newest stage last.
 - Failures were silent. A problem report, written in old-style JavaScript inside `index.html`, now shows them even
   if the game itself cannot load. It stays on the device.
 - Phones that refuse fast graphics or the glow buffers now fall back instead of stopping.
-- `scripts/trouble.mjs` fakes each of these failures. The player's own failure has not been identified yet.
+- `scripts/trouble.mjs` fakes each of these failures.
+- **The cause, from the player's report:** the game was opened inside the Claude app, whose frame blocks gamepads, and
+  asking for one there is an error on every frame. The game now carries on without. A test plays in a frame with every
+  optional browser feature blocked, and it fails without the fix.

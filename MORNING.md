@@ -4,8 +4,8 @@ Tavi's Dream is built and playable: all eight stages, three dreams, one seamless
 
 ## If it will not start
 The game now shows a **problem report** on screen when something fails, with a Copy button. Paste it to Claude. You can
-also open it from the menu. It stays on your phone; nothing is sent. Opening the file in Chrome itself, rather than a
-chat or file preview, is the first thing to try.
+also open it from the menu. It stays on your phone; nothing is sent. It plays inside the Claude app, but
+Chrome itself is better: fullscreen, sideways play and gamepads may be blocked in the app.
 
 ## How to play
 Open `docs/index.html` in Chrome, phone on its side, and tap **Dream**. It needs no internet.

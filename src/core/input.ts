@@ -8,6 +8,13 @@ const KEYS: Record<string, keyof Controls | 'up' | 'down' | 'left' | 'right'> = 
 };
 export type ButtonName = 'jump' | 'dive' | 'tail' | 'curl';
 
+let padsAllowed = true;
+/** Some apps show the game in a frame where asking for gamepads is an error. Ask once, then play without. */
+function pads(): (Gamepad | null)[] {
+  if (!padsAllowed) return [];
+  try { return navigator.getGamepads?.() ?? []; } catch { padsAllowed = false; return []; }
+}
+
 /** Merges touch, gamepad, keyboard and mouse into one set of controls. */
 export class Input {
   private held = new Set<string>();
@@ -47,7 +54,7 @@ export class Input {
     f.x = +on('right') - +on('left'); f.y = +on('up') - +on('down');
     for (const b of ['jump', 'dive', 'tail', 'curl'] as const) f[b] = on(b) || this.mouse[b] || this.touch[b];
     if (Math.hypot(this.touch.x, this.touch.y) > 0.02) { f.x = this.touch.x; f.y = this.touch.y; }
-    for (const p of navigator.getGamepads?.() ?? []) {
+    for (const p of pads()) {
       if (!p || !p.connected || p.axes.length < 2) continue;
       const [mx, my] = stick(p.axes[0], p.axes[1]), [cx, cy] = stick(p.axes[2] ?? 0, p.axes[3] ?? 0);
       const b = (i: number) => !!p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.35);
